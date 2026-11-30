@@ -1,4 +1,4 @@
-# Work
+# Workbench
 
 Herdr's default window with one more button in the tab bar: **Work**. It opens a side
 panel listing your open GitHub pull requests, the pull requests waiting for your review and
@@ -6,7 +6,7 @@ your open Linear issues. Click one to read it, read its diff, get a review guide
 written by Claude, comment, request changes, approve, and merge or add it to the merge queue,
 without leaving the terminal window.
 
-![Work](preview.png)
+![Workbench](preview.png)
 
 The preview shows demo data (see "Demo mode" below), not a real repository.
 
@@ -96,7 +96,7 @@ opens every diff). Delete the file to go live.
 
 ## Built from
 
-- `layouts/work.json`: a clone of Herdr's `main`. Two differences: the `tabs` block uses the
+- `layouts/workbench.json`: a clone of Herdr's `main`. Two differences: the `tabs` block uses the
   mod `work-tabs`, and the `panel-body` stack has a third child `{ "id": "work", "type":
   "block", "content": { "mod": "work" } }`, active by default, in a 520px `panel` that is
   not hidden.
