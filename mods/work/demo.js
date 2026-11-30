@@ -76,13 +76,13 @@ new file mode 100644
 +  storedAt: number;
 +}
 +
-+/** Remembers the last quote per carrier and route for one minute. */
++/** Remembers the last quote per carrier and route for one minute, so checkout does not ask every carrier again on each page load. */
 +export class QuoteCache {
 +  private entries = new Map<string, Entry>();
 +
 +  get(key: string, now = Date.now()): Quote | undefined {
 +    const entry = this.entries.get(key);
-+    if (!entry) return undefined;
++    if (entry === undefined) return undefined;
 +    if (now - entry.storedAt > TTL_MS) {
 +      this.entries.delete(key);
 +      return undefined;

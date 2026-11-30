@@ -26,7 +26,7 @@ export function parseDiff(text) {
   let file = null, old = 0, next = 0;
   for (const line of text.split("\n")) {
     if (line.startsWith("diff --git ")) {
-      file = { path: line.replace(/^diff --git a\/.* b\//, ""), add: 0, del: 0, rows: [], longest: 0, binary: false };
+      file = { path: line.replace(/^diff --git a\/.* b\//, ""), add: 0, del: 0, rows: [], binary: false };
       files.push(file);
       continue;
     }
@@ -39,8 +39,6 @@ export function parseDiff(text) {
     if (kind === "+") { file.add += 1; file.rows.push({ kind, number: next++, text: body }); }
     else if (kind === "-") { file.del += 1; file.rows.push({ kind, number: old++, text: body }); }
     else if (kind === " ") { old += 1; file.rows.push({ kind, number: next++, text: body }); }
-    else continue;
-    file.longest = Math.max(file.longest, body.length);
   }
   return files;
 }

@@ -91,7 +91,8 @@ the made-up data in `demo.js` (six pull requests in `northwind/orbit`, six `ORB-
 sample diff and guide shared by every pull request). Approving, commenting, requesting
 changes and queueing change only that in-memory copy. The file may hold JSON naming the view
 to start on, for example `{"open": "review:0", "tab": "guide"}` (section `mine`, `review` or
-`linear`, a row number, then `overview`, `guide` or `files`). Delete the file to go live.
+`linear`, a row number, then `overview`, `guide` or `files`; with `files`, `"expand": true`
+opens every diff). Delete the file to go live.
 
 ## Built from
 
@@ -153,6 +154,11 @@ to start on, for example `{"open": "review:0", "tab": "guide"}` (section `mine`,
   a `relative().flex_1().min_h(0)` box, as the shipped Changes mod does.
 - `herdr-app check` runs `init()` for real: the first load is behind `if (checking()) return`.
 - In demo mode every pull request shows the same diff and guide.
+- Diff lines wrap; there is no sideways scrolling. A sideways scroll area inside the
+  vertical one caught trackpad scrolls and slid the code to the right.
+- Code fonts with ligatures fuse `===` or `=>` into one glyph that is drawn over the text
+  after it. Diff text gets a zero-width non-joiner (U+200C) between adjacent operator
+  characters to keep them apart.
 
 ## Done when
 

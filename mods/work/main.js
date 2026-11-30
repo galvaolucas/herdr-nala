@@ -17,7 +17,8 @@ const MAX_DIFF_ROWS = 600; // per file; the rest is left to the browser
 const GUIDE_OPEN_ROWS = 200; // in the Guide, longer diffs start collapsed
 const LINEAR_KEY_FILE = () => `${home()}/.config/herdr-work/linear-api-key`;
 // Its presence turns demo mode on. It may hold JSON naming the view to start on,
-// e.g. {"open": "review:0", "tab": "guide"} (section id : row, then overview | guide | files).
+// e.g. {"open": "review:0", "tab": "guide"} (section id : row, then overview | guide | files;
+// with "files", "expand": true opens every diff).
 const DEMO_FILE = () => `${appHome()}/mods/work/DEMO`;
 const PR_LIST_FIELDS = "repository,number,title,updatedAt,url,isDraft";
 const GUIDE_SCRIPT = () => `${appHome()}/mods/work/guide.sh`;
@@ -164,6 +165,10 @@ const live = {
   openUrl(url) { exec("open", [url]); },
 };
 
+// The code font may fuse runs like === or => into one ligature glyph, which then overlaps the
+// text after it. A zero-width non-joiner between operator characters keeps them apart.
+const unfuse = (text) => text.replace(/([=!<>|&:+*\/.~#^?-])(?=[=!<>|&:+*\/.~#^?-])/g, "$1\u200C");
+
 export default class Work extends View {
   init(_props, cx) {
     this.sections = [
@@ -220,7 +225,10 @@ export default class Work extends View {
     if (!item) return;
     this.show(item, cx);
     if (start.tab === "guide") this.showGuide(cx);
-    else if (start.tab === "files") this.showFiles(cx);
+    else if (start.tab === "files") {
+      this.showFiles(cx);
+      if (start.expand) this.expandOnLoad = true; // open every file once the diff arrives
+    }
   }
 
   loadDetail(item) { return item.kind === "pr" ? this.api.prDetail(item) : this.api.issueDetail(item); }
@@ -270,7 +278,10 @@ export default class Work extends View {
     if (!open.files && !open.loadingFiles) {
       open.loadingFiles = true;
       cx.spawn(async (cx) => {
-        try { open.files = parseDiff(await this.api.prDiff(open.item)); open.filesError = null; }
+        try {
+          open.files = parseDiff(await this.api.prDiff(open.item)); open.filesError = null;
+          if (this.expandOnLoad) { open.expanded = new Set(open.files.map((file) => file.path)); this.expandOnLoad = false; }
+        }
         catch (e) { open.filesError = String(e?.message ?? e); }
         open.loadingFiles = false;
         if (this.open === open) cx.notify();
@@ -451,11 +462,12 @@ export default class Work extends View {
   }
 
   diffRow(row, t, gutter, height) {
-    if (row.kind === "@") return div().w_full().h(height).flex_none().px(8).truncate().bg(t.raised).text_color(t.dim).child(row.text);
-    return h_flex().w_full().h(height).flex_none().gap(10)
+    if (row.kind === "@") return div().w_full().h(height).flex_none().px(8).truncate().bg(t.raised).text_color(t.dim).child(unfuse(row.text));
+    // Long lines wrap: a sideways scroll area here caught vertical trackpad scrolls and slid the code right.
+    return h_flex().w_full().min_h(height).flex_none().gap(10).items_start()
       .when(row.kind === "+", (el) => el.bg(t.ansi2 + "18")).when(row.kind === "-", (el) => el.bg(t.ansi1 + "18"))
       .child(div().w(gutter).flex_none().text_right().text_color(t.dim).child(String(row.number)))
-      .child(div().flex_1().min_w(0).truncate().child(row.text));
+      .child(div().flex_1().min_w(0).pr(8).child(unfuse(row.text)));
   }
 
   // toggled: the set of paths the user flipped away from `openByDefault`.
@@ -477,10 +489,9 @@ export default class Work extends View {
       .when(expanded, (el) => el.child(file.binary || !rows.length
         ? div().px(10).py(6).border_t(1).border_color(t.border).text_size(12).text_color(t.dim)
           .child(file.binary ? "Binary file" : "No text changes")
-        : div().id(`${prefix}-diff-${index}`).w_full().border_t(1).border_color(t.border).overflow_x_scroll()
-          .font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
-          .child(v_flex().min_w(Math.ceil(file.longest * char) + gutter + 30)
-            .children(rows.map((row) => this.diffRow(row, t, gutter, height))))))
+        : v_flex().w_full().border_t(1).border_color(t.border)
+          .font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${height}px`)
+          .children(rows.map((row) => this.diffRow(row, t, gutter, height)))))
       .when(expanded && file.rows.length > rows.length, (el) => el.child(
         div().px(10).py(6).border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
           .child(`${file.rows.length - rows.length} more lines not shown: use Open in browser`)));
