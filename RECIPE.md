@@ -100,6 +100,9 @@ opens every diff). Delete the file to go live.
   mod `work-tabs`, and the `panel-body` stack has a third child `{ "id": "work", "type":
   "block", "content": { "mod": "work" } }`, active by default, in a 520px `panel` that is
   not hidden.
+- `themes/sorbet.json` (optional): a dark theme, near-black ground, off-white text, pastel
+  terminal colours and a lavender gray accent. Copy it to `themes/` in Herdr's config folder and
+  pick "sorbet" in the theme settings; the layout works with any theme.
 - `mods/work-tabs/`: a clone of Herdr's `tabs` mod (0.1.18). Two edits: `"work"` is appended
   to the list of enabled panels, and one more
   `panelButton("work", "Work", "mods/work/work.svg")` follows the Changes button.
