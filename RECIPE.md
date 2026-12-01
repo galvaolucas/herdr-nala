@@ -45,7 +45,8 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
 **Detail view** (after clicking a row)
 
 - Header, 42px: "‹ Back", the number or identifier, then on a pull request Approve (only
-  when your review is requested) and a merge button, then "Copy link" (puts the URL on the clipboard and reads
+  when your review is requested), "Update branch" (only while the branch lacks commits of
+  its base) and a merge button, then "Copy link" (puts the URL on the clipboard and reads
   "Link copied ✓" for two seconds) and "Open in browser".
 - Pull requests have a 36px tab strip: Overview, Guide, Files changed (with the file count
   once the diff is loaded). Issues have no tabs.
@@ -54,7 +55,7 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
   dot and an 11px label in the card's color. **Status** holds 11px tinted chips (the color as
   text on a 11% wash of itself): state, "In merge queue" or "Auto-merge on", review decision,
   checks summary such as "14 checks passed", `+59 −2 in 3 files`, `branch → base`,
-  `by author`; for an issue: state, priority, project, labels, assignee. Good news is `ansi2`
+  "4 commits behind main" when it is, `by author`; for an issue: state, priority, project, labels, assignee. Good news is `ansi2`
   (Open, Approved, checks passed), bad `ansi1` (Closed, Changes requested, checks failing),
   waiting `ansi3` (Review required, checks running), queued `ansi4`, Merged `ansi5`, the branch
   `ansi6`, anything else `muted`; the diff chip shows `+N` in `ansi2` and `−N` in `ansi1`.
@@ -132,9 +133,13 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
 - The guide is written the first time the Guide tab is opened on a pull request, then kept
   in the mod's `localStorage` under `guide:<url>` and reused. Only Regenerate writes a new
   one.
-- Approve, the merge button and Request changes take two clicks: the first turns the button
+- Approve, Update branch, the merge button and Request changes take two clicks: the first turns the button
   into a solid "Confirm …" button with Cancel beside it, the second does it. While a header
   button is armed, the other header buttons and "Open in browser" step aside.
+- "Update branch" merges the base branch into the pull request's branch on GitHub (a merge
+  commit, not a rebase). Its confirm button reads "Confirm merge of main into this branch";
+  afterwards it reads "Branch updated ✓". It is also offered when the panel could not tell
+  how far behind the branch is, as for a branch in a fork.
 - The merge button reads "Add to queue" when the base branch has a merge queue, "Merge" when
   it has none and the pull request is ready, and "Merge when ready" (auto-merge) otherwise.
   It is hidden on drafts and on pull requests already queued or set to auto-merge. After it
@@ -197,6 +202,8 @@ that in-memory copy.
     `gh pr comment <url> --body …` on your own pull requests
   - `gh pr merge <url>` (merge queue), or with `--merge | --squash | --rebase` and `--auto`
     when not ready
+  - `gh pr update-branch <url>`, and `gh api graphql` for
+    `repository.ref(qualifiedName: <base>).compare(headRef: <head>).behindBy`
   - `gh api graphql` for `repository.assignableUsers(first: 100)`, and
     `gh api -X POST repos/<owner>/<repo>/pulls/<number>/requested_reviewers -f reviewers[]=<login>`
   - one `gh api graphql` call per minute with an aliased `resource(url:)` per listed pull

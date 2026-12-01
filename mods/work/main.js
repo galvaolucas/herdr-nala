@@ -92,6 +92,20 @@ async function prGuide(item) {
   return JSON.parse(await run(GUIDE_SCRIPT(), [item.url], { timeout: 300000 }));
 }
 
+const BEHIND_QUERY = `query($owner: String!, $name: String!, $base: String!, $head: String!) {
+  repository(owner: $owner, name: $name) { ref(qualifiedName: $base) { compare(headRef: $head) { behindBy } } } }`;
+
+// How many commits of the base branch the PR's branch lacks, or null if unknown (a fork's
+// branch, for one, is not in the repository the comparison runs in).
+async function behindBase(item, pr) {
+  const [owner, name] = prRef(item.url);
+  try {
+    const { repository } = (await gh(["api", "graphql", "-f", `query=${BEHIND_QUERY}`, "-f", `owner=${owner}`,
+      "-f", `name=${name}`, "-f", `base=refs/heads/${pr.baseRefName}`, "-f", `head=refs/heads/${pr.headRefName}`])).data;
+    return repository.ref.compare.behindBy;
+  } catch { return null; }
+}
+
 // How this PR can be merged: { open, queue, inQueue, auto, method, ready }, or null if unknown.
 async function mergeInfo(item, pr) {
   const [owner, name, number] = prRef(item.url);
@@ -149,7 +163,7 @@ async function prDetail(item) {
   const comments = [...(pr.comments ?? []), ...(pr.reviews ?? []).filter((r) => r.body?.trim())]
     .map((c) => ({ author: c.author?.login ?? "?", at: c.createdAt ?? c.submittedAt, body: c.body }))
     .sort((a, b) => new Date(a.at) - new Date(b.at));
-  const merge = await mergeInfo(item, pr);
+  const [merge, behind] = await Promise.all([mergeInfo(item, pr), pr.state === "OPEN" ? behindBase(item, pr) : 0]);
   const said = { APPROVED: "approved", CHANGES_REQUESTED: "changes requested", COMMENTED: "commented" };
   const requested = (pr.reviewRequests ?? []).map((r) => ({ name: r.login ?? r.slug ?? r.name ?? "?", state: "requested" }));
   const reviewed = (pr.latestReviews ?? [])
@@ -159,6 +173,7 @@ async function prDetail(item) {
     title: pr.title,
     headSha: pr.headRefOid,
     merge,
+    open: pr.state === "OPEN", base: pr.baseRefName, behind, // behind: commits of the base it lacks, null if unknown
     author: pr.author?.login ?? null,
     reviewers: [...requested, ...reviewed],
     facts: [
@@ -168,6 +183,7 @@ async function prDetail(item) {
       checksSummary(pr.statusCheckRollup),
       `+${pr.additions} −${pr.deletions} in ${pr.changedFiles} files`,
       `${pr.headRefName} → ${pr.baseRefName}`,
+      behind ? `${behind} ${behind === 1 ? "commit" : "commits"} behind ${pr.baseRefName}` : null,
       `by ${pr.author?.login ?? "?"}`,
     ].filter(Boolean),
     body: pr.body,
@@ -210,6 +226,8 @@ const live = {
     const how = merge.queue ? [] : [`--${merge.method}`, ...(merge.ready ? [] : ["--auto"])];
     return run("gh", ["pr", "merge", item.url, ...how]);
   },
+  // Merges the base branch into the PR's branch, on GitHub.
+  updateBranch: (item) => run("gh", ["pr", "update-branch", item.url], { timeout: 60000 }),
   requestReviewer(item, login) {
     const [owner, name, number] = prRef(item.url);
     return run("gh", ["api", "-X", "POST", `repos/${owner}/${name}/pulls/${number}/requested_reviewers`, "-f", `reviewers[]=${login}`]);
@@ -368,7 +386,7 @@ export default class Work extends View {
     // send: null, "confirm" (request changes armed), "busy", "sent:<what>", or an error message.
     const open = {
       item, detail: null, error: null, tab: "overview", files: null, filesError: null, expanded: new Set(),
-      actions: { approve: null, merge: null }, mergePlan: null,
+      actions: { approve: null, update: null, merge: null }, mergePlan: null,
       guide: item.kind === "pr" && !this.api.demo ? cachedGuide(item) : null, guideError: null, guideLoading: false, send: null,
       guideToggled: new Set(),
       // people: who can be asked (loaded when the picker first opens); busy: the login being requested.
@@ -654,6 +672,11 @@ export default class Work extends View {
     if (item.reviewable) {
       list.push({ key: "approve", label: "Approve", confirm: "Confirm approval", busy: "Approving…", done: "Approved ✓",
         work: () => this.api.review(item, "approve") });
+    }
+    // Offered while the branch lacks commits of its base, or when that could not be checked.
+    if (open.actions.update || (detail?.open && detail.behind !== 0)) {
+      list.push({ key: "update", label: "Update branch", confirm: `Confirm merge of ${detail.base} into this branch`,
+        busy: "Updating…", done: "Branch updated ✓", work: () => this.api.updateBranch(item) });
     }
     // The plan is frozen once armed, so the labels survive the reload after merging.
     const plan = open.mergePlan ?? detail?.merge;

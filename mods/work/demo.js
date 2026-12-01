@@ -214,6 +214,7 @@ export function createDemo() {
         title: pr.title,
         headSha: "demo",
         merge: { open: !pr.draft, queue: true, inQueue: mine.queued, auto: false, method: "squash", ready: true },
+        open: true, base: "main", behind: pr.number === 479 && !mine.updated ? 4 : 0,
         author: pr.author,
         reviewers: [
           ...mine.asked.map((name) => ({ name, state: "requested" })),
@@ -261,6 +262,7 @@ export function createDemo() {
       if (body) mine.comments.push({ author: "you", at: new Date().toISOString(), body });
     },
     async merge(item) { state(prOf(item)).queued = true; },
+    async updateBranch(item) { state(prOf(item)).updated = true; },
     openUrl() {},
   };
 }
