@@ -1,6 +1,7 @@
 // Made-up data for demo mode (a file named DEMO in this folder turns it on).
 // createDemo() has the same shape as `live` in main.js and never touches the network:
-// approving, commenting, requesting changes and merging only change this in-memory copy.
+// approving, commenting, requesting changes, asking for a review and merging only change
+// this in-memory copy.
 // Every pull request shares one sample diff and one sample guide.
 import { ago } from "./util.js";
 
@@ -14,6 +15,14 @@ const PRS = [
   { number: 485, title: "Cache carrier quotes for 60 seconds", author: "priya-n", minutes: 12, branch: "priya/feat/quote-cache", issue: "ORB-214" },
   { number: 480, title: "Fix timezone drift in the delivery ETA", author: "tomasz-w", minutes: 300, branch: "tomasz/fix/eta-timezone", issue: "ORB-198" },
   { number: 476, title: "Drop the legacy v1 tracking endpoints", author: "aiko-m", minutes: 1500, branch: "aiko/feat/drop-v1-tracking", issue: "ORB-187" },
+];
+
+const PEOPLE = [
+  { login: "aiko-m", name: "Aiko Mori" },
+  { login: "priya-n", name: "Priya Nair" },
+  { login: "sam-okafor", name: "Sam Okafor" },
+  { login: "tomasz-w", name: "Tomasz Wolski" },
+  { login: "you", name: "You" },
 ];
 
 const ISSUES = [
@@ -180,7 +189,7 @@ const GUIDE = {
 export function createDemo() {
   // What the person did in this session, per pull request number.
   const done = new Map();
-  const state = (pr) => { if (!done.has(pr.number)) done.set(pr.number, { approved: false, changes: false, queued: false, comments: [] }); return done.get(pr.number); };
+  const state = (pr) => { if (!done.has(pr.number)) done.set(pr.number, { approved: false, changes: false, queued: false, comments: [], asked: [] }); return done.get(pr.number); };
   const prOf = (item) => PRS.find((pr) => `#${pr.number}` === item.tag);
 
   const prRow = (pr, reviewable) => ({
@@ -205,6 +214,12 @@ export function createDemo() {
         title: pr.title,
         headSha: "demo",
         merge: { open: !pr.draft, queue: true, inQueue: mine.queued, auto: false, method: "squash", ready: true },
+        author: pr.author,
+        reviewers: [
+          ...mine.asked.map((name) => ({ name, state: "requested" })),
+          ...(pr.mine ? (pr.draft || mine.asked.includes("priya-n") ? [] : [{ name: "priya-n", state: "approved" }])
+            : [{ name: "you", state: mine.changes ? "changes requested" : mine.approved ? "approved" : "requested" }]),
+        ],
         facts: [
           pr.draft ? "Draft" : "Open",
           mine.queued ? "In merge queue" : null,
@@ -236,6 +251,9 @@ export function createDemo() {
     },
     async prDiff() { return DIFF; },
     async prGuide() { return GUIDE; },
+    async reviewerCandidates() { return PEOPLE; },
+    async copilotReviews() { return {}; },
+    async requestReviewer(item, login) { state(prOf(item)).asked.push(login); },
     async review(item, kind, body) {
       const mine = state(prOf(item));
       if (kind === "approve") { mine.approved = true; mine.changes = false; }

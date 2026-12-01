@@ -46,6 +46,17 @@
                 "weight": 1
               },
               "min": 90
+            },
+            {
+              "id": "docker",
+              "type": "block",
+              "content": {
+                "mod": "docker"
+              },
+              "size": {
+                "weight": 0.7
+              },
+              "min": 70
             }
           ]
         },

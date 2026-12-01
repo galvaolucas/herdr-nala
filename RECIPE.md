@@ -1,24 +1,31 @@
 # Workbench
 
-Herdr's default window with one more button in the tab bar: **Work**. It opens a side
+Herdr's default window with two additions. A **Work** button in the tab bar opens a side
 panel listing your open GitHub pull requests, the pull requests waiting for your review and
 your open Linear issues. Click one to read it, read its diff, get a review guide with nits
-written by Claude, comment, request changes, approve, and merge or add it to the merge queue,
-without leaving the terminal window.
+written by Claude, ask someone to review it, comment, request changes, approve, and merge or
+add it to the merge queue, without leaving the terminal window. The panel tells you when
+Copilot publishes a review on any listed pull request. In the sidebar, under Agents, a
+**Docker** section lists the containers on this machine with a button to stop or start each.
 
 ![Workbench](preview.png)
 
-The preview shows demo data (see "Demo mode" below), not a real repository.
+![Docker section](preview-docker.png)
+
+The previews show demo data (see "Demo mode" below), not a real repository or machine. The
+first one predates the Reviewers card, the "Copy prompt" button on nits and "Copy link".
 
 ## What you see
 
-Everything is Herdr's shipped `main` layout except two things.
+Everything is Herdr's shipped `main` layout except three things.
 
 - **Tab bar** (42px, top): after the Files and Changes buttons there is a third, Work, with
   an inbox icon. Same size and colors as the other two: 26px high, 12px text, `selected`
   background when its panel is open, `chrome` otherwise.
 - **Side panel** (right, 520px, resizable 280 to 900px): a stack of three blocks, Files,
   Changes and Work. Work is the one shown first.
+- **Sidebar** (left, 268px): under Spaces and Agents there is a third list, Docker. The three
+  share the height by weight 1 : 1 : 0.7, Docker never under 70px.
 
 The Work panel is a rounded card (10px radius, `background` fill, 1px `border`), 13px text.
 
@@ -31,26 +38,40 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
 - One 28px row per item: the number or identifier in `accent` (`#485`, `ORB-214`), the title
   (truncated), a note in `muted` (repository name or "draft" for a PR, workflow state for an
   issue) and how long ago it changed (`12m`, `3h`, `2d`) in `dim`.
+- A pull request with a Copilot review you have not opened yet carries a "Copilot reviewed"
+  chip before the note: 10px `accent` text with a 1px `accent` border and a 4px radius.
 - An empty section says "Nothing here"; a failed one shows the error in red (`ansi1`).
 
 **Detail view** (after clicking a row)
 
 - Header, 42px: "‹ Back", the number or identifier, then on a pull request Approve (only
-  when your review is requested) and a merge button, then "Open in browser".
+  when your review is requested) and a merge button, then "Copy link" (puts the URL on the clipboard and reads
+  "Link copied ✓" for two seconds) and "Open in browser".
 - Pull requests have a 36px tab strip: Overview, Guide, Files changed (with the file count
   once the diff is loaded). Issues have no tabs.
 - The title in 15px semibold, then the tab's content, scrollable.
-- **Overview**: bordered 11px chips (state, "In merge queue" or "Auto-merge on", review
-  decision, checks summary such as "14 checks passed", `+59 −2 in 3 files`,
-  `branch → base`, `by author`; for an issue: state, priority, project, labels, assignee),
-  the description rendered as Markdown, then the last 15 comments oldest first, each in a
-  `surface` card with author and age.
+- **Overview**: a stack of `surface` cards (8px radius, 1px `border`), each headed by a 6px
+  dot and an 11px label in the card's color. **Status** holds 11px tinted chips (the color as
+  text on a 11% wash of itself): state, "In merge queue" or "Auto-merge on", review decision,
+  checks summary such as "14 checks passed", `+59 −2 in 3 files`, `branch → base`,
+  `by author`; for an issue: state, priority, project, labels, assignee. Good news is `ansi2`
+  (Open, Approved, checks passed), bad `ansi1` (Closed, Changes requested, checks failing),
+  waiting `ansi3` (Review required, checks running), queued `ansi4`, Merged `ansi5`, the branch
+  `ansi6`, anything else `muted`; the diff chip shows `+N` in `ansi2` and `−N` in `ansi1`.
+  **Reviewers** (pull requests) holds one chip per reviewer, `login · state`, colored by what
+  they said (approved `ansi2`, changes requested `ansi1`, commented `ansi4`, requested
+  `ansi3`), or "None yet". On your own pull requests a "+ Add reviewer" button follows the
+  chips. It opens a `raised` box with a 28px filter field, Cancel, and up to 8 matching
+  people, one 26px row each: login, then the name in `dim`. The
+  description is rendered as Markdown, one card per heading it has (the text before the first
+  heading is "Description"). Then the last 15 comments oldest first, each in its own card with
+  the author in `accent` (Copilot in `ansi5`) and the age.
 - **Guide**: a line saying who wrote it ("Written by Claude from the diff", or in `blocked`
   color "The PR has new commits since this guide was written") with a Regenerate button; a
   summary paragraph; "Review in this order" with numbered `surface` cards, each holding a
   title, why the part exists, a bold "Look for:" paragraph, and the diff of every file in
-  that section; then "Nits N" with one bordered card per nit: `file:line` in `accent`, an
-  "Add to review" button and the comment.
+  that section; then "Nits N" with one bordered card per nit: `file:line` in `accent`, a
+  "Copy prompt" button, an "Add to review" button and the comment.
 - **Files changed**: "N files changed" with Expand all / Collapse all, then one bordered
   block per file: a 30px header (triangle, folder in `dim`, file name, `+N` in `ansi2`,
   `−N` in `ansi1`) and, when open, the diff in the terminal font two sizes smaller: hunk
@@ -59,6 +80,21 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
 - Pull requests end with a review box: a 76px text area ("Leave a comment…") and, right
   aligned, Request changes (only when your review is requested) and Comment. The buttons are
   `raised` and `dim` until something is typed.
+
+**Docker section** (sidebar, under Agents; `chrome` fill, 1px `border` on top, 13px text)
+
+- Header, 41px: "Docker" in 11.5px medium `dim`, then "4 of 6 running".
+- One 30px row per container, running or not, sorted by compose project then name: a 7px
+  status dot, the compose service name (the container name when it has none), `· project`
+  in `dim` only when the containers come from more than one project, the published host
+  ports in 11px `dim` (`:8080`) while it runs, and a 12px button: a square in `blocked` to
+  stop a running container, a triangle in `done` to start a stopped one.
+- The dot is solid `done` when running, solid `blocked` when unhealthy, solid `working`
+  when paused, a spinner while restarting or while a start or stop is under way, and a
+  hollow ring in `idle` when stopped. Stopped containers have their name in `muted`.
+- Without containers it says "No containers."; without Docker, "Docker is not running." or
+  "Docker is not installed.".
+- When the sidebar is narrowed to its rail (under 160px) only the dots are shown.
 
 ## How it behaves
 
@@ -70,6 +106,27 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
 - Clicking a file header opens or closes its diff. In the Guide, diffs of 200 rows or fewer
   start open and longer ones closed. In Files changed all start closed.
 - A file name in a nit jumps to Files changed with that file open.
+- "Copy prompt" puts a short prompt on the clipboard, to paste into an agent: "Address this
+  review nit on <PR URL>", then `File: path:line` and `Nit: comment`. The button reads
+  "Prompt copied ✓" for two seconds.
+- "+ Add reviewer" loads the people who can be assigned in that repository (the first 100),
+  without the author and those whose review is already requested. Typing filters by login or name; a click, or
+  Enter for the first match, requests that person's review at once. The row reads
+  "Requesting…", then the picker closes, the chip appears and "Review requested from
+  <login> ✓" shows beside it. A failure prints "Reviewer not added: <message>" and keeps the picker open.
+- Every minute while the window is visible the panel asks GitHub for Copilot's latest review
+  on every listed pull request, yours and those waiting for you. A review newer than the last
+  one you looked at reloads the lists and the open item, posts a Herdr notification
+  ("Copilot reviewed #485" with the title) and puts the "Copilot reviewed" chip on the row
+  until you open it. A review on the pull request you have open reloads it with no chip. The
+  first time a pull request is seen, the review it already has is the baseline and is not
+  announced.
+- Docker: the list is read again every 5 seconds while the window is visible, so containers
+  started or stopped elsewhere show up. Clicking a button runs the start or stop at once,
+  with no confirmation; the button is `dim` and does nothing until the command returns. A
+  failure puts "failed" in `blocked` on the row, with Docker's message in the tooltip. A
+  row's tooltip is otherwise the container name and its status ("Up 3 hours"). Clicking
+  the header folds the section.
 - "Add to review" appends `- nit, \`path:line\`: comment` to the review box. Nothing is
   posted until Comment or Request changes is clicked.
 - The guide is written the first time the Guide tab is opened on a pull request, then kept
@@ -92,14 +149,18 @@ sample diff and guide shared by every pull request). Approving, commenting, requ
 changes and queueing change only that in-memory copy. The file may hold JSON naming the view
 to start on, for example `{"open": "review:0", "tab": "guide"}` (section `mine`, `review` or
 `linear`, a row number, then `overview`, `guide` or `files`; with `files`, `"expand": true`
-opens every diff). Delete the file to go live.
+opens every diff). Delete the file to go live. In demo mode the reviewer picker offers four
+made-up people and Copilot never reviews. A `DEMO` file in `mods/docker/` does the same for
+the Docker section: six made-up `orbit` containers, four running, whose buttons only change
+that in-memory copy.
 
 ## Built from
 
 - `layouts/workbench.json`: a clone of Herdr's `main`. Two differences: the `tabs` block uses the
   mod `work-tabs`, and the `panel-body` stack has a third child `{ "id": "work", "type":
   "block", "content": { "mod": "work" } }`, active by default, in a 520px `panel` that is
-  not hidden.
+  not hidden. And `sidebar-lists` has a third child after `agents`: `{ "id": "docker",
+  "type": "block", "content": { "mod": "docker" }, "size": { "weight": 0.7 }, "min": 70 }`.
 - `themes/sorbet.json` (optional): a dark theme, near-black ground, off-white text, pastel
   terminal colours and a lavender gray accent. Copy it to `themes/` in Herdr's config folder and
   pick "sorbet" in the theme settings; the layout works with any theme.
@@ -109,15 +170,24 @@ opens every diff). Delete the file to go live.
 - `mods/work/` (`"place": "none"`):
   - `main.js`: the view. One `View` with a list state and an "open item" state. Everything
     it reads or does goes through one api object, `live` or `createDemo()`.
-  - `util.js`: `ago`, `checksSummary`, `parseDiff` (unified diff to files with numbered rows).
+  - `util.js`: `ago`, `checksSummary`, `parseDiff` (unified diff to files with numbered rows),
+    `bodySections` (a Markdown description split at its headings).
   - `demo.js`: the demo data and an api of the same shape.
   - `guide.sh`: prints the guide as JSON for one pull request URL.
   - `work.svg`: the inbox icon, 24px viewBox, 1.5px stroke.
+- `mods/docker/` (`"place": "none"`): `main.js`, one `View` holding the container list, a
+  map of containers with a command under way and a map of failures; `play.svg` and
+  `stop.svg`, 24px viewBox, 2px stroke. It uses `mods/workspace-chrome/spinner.svg` and
+  `chevron-right.svg`, and reads the sidebar's width from `layout()` as `agents` does.
 - Shipped mods used as they are: `spaces`, `agents`, `workspace-chrome`, `pane`, `files`,
   `changes`, `workspace-status`, `new-menu`.
 - `herdr` functions: `exec`, `readTextFile`, `home`, `appHome`, `theme`, `settings`,
-  `window`, `checking`. From `gpui-base`: `v_flex`, `h_flex`, `Scrollbar`,
-  `TextView.markdown`, `TextareaState`, `Textarea`. Built-ins: `fetch`, `localStorage`.
+  `window`, `layout`, `checking`, `notify`. From `gpui-base`: `v_flex`, `h_flex`,
+  `Scrollbar`, `TextView.markdown`, `TextareaState`, `Textarea`, `InputState`, `Input`.
+  Built-ins: `fetch`, `localStorage`, `cx.write_to_clipboard`, `cx.timer`.
+- `localStorage` of `work`: `guide:<url>` (the saved guide) and `copilot-seen` (pull request
+  URL to the time of the last Copilot review you looked at, `""` for none; entries of pull
+  requests no longer listed are dropped).
 - Programs it runs (all through `exec`, as the person):
   - `gh search prs --author=@me | --review-requested=@me --state=open --limit 30 --json …`
   - `gh pr view <url> --json …`, `gh pr diff <url>`
@@ -127,6 +197,14 @@ opens every diff). Delete the file to go live.
     `gh pr comment <url> --body …` on your own pull requests
   - `gh pr merge <url>` (merge queue), or with `--merge | --squash | --rebase` and `--auto`
     when not ready
+  - `gh api graphql` for `repository.assignableUsers(first: 100)`, and
+    `gh api -X POST repos/<owner>/<repo>/pulls/<number>/requested_reviewers -f reviewers[]=<login>`
+  - one `gh api graphql` call per minute with an aliased `resource(url:)` per listed pull
+    request, reading `reviews(last: 30)`; Copilot's reviews are the ones whose author login
+    is `copilot-pull-request-reviewer`
+  - `docker ps -a --format <ID, Names, State, Status, the com.docker.compose.project and
+    com.docker.compose.service labels, Ports, tab separated>` every 5 seconds;
+    `docker start <id>` and `docker stop <id>`
   - `open <url>`
   - `mods/work/guide.sh <url>`, which runs `gh`, `jq` and
     `claude -p --tools "" --strict-mcp-config --no-session-persistence --model sonnet
@@ -137,6 +215,18 @@ opens every diff). Delete the file to go live.
 
 ## Watch out
 
+- The Docker section needs the `docker` CLI and a running Docker; without them the rest
+  works and the section says why it is empty. Stop has no confirmation and a stopped
+  database takes whatever depended on it down with it. A stop can take 10 seconds or more
+  (Docker's grace period); the command is given 60. Containers are started and stopped one
+  by one: there is no button for a whole compose project, and no remove, restart or logs.
+- Requesting a review notifies that person on GitHub at once and the panel cannot undo it;
+  remove a reviewer in the browser. Only the first 100 assignable people are offered, and
+  no teams.
+- Copilot reviews are found by polling, so up to a minute late, and not at all while the
+  window is hidden (the next visible poll catches up). The "seen" times are saved but the
+  "already announced" list is not: after restarting Herdr, a Copilot review you have not
+  opened is announced once more.
 - It needs `gh` logged in, `jq`, the `claude` CLI logged in, and a Linear personal API key
   saved in `~/.config/herdr-work/linear-api-key` (outside this folder on purpose, so it is
   never committed). Without the key only the Linear section fails, with a message naming
@@ -165,7 +255,8 @@ opens every diff). Delete the file to go live.
 
 ## Done when
 
-- `herdr-app check mods/work` and `herdr-app check mods/work-tabs` pass, and
+- `herdr-app check mods/work`, `herdr-app check mods/work-tabs` and
+  `herdr-app check mods/docker` pass, and
   `herdr-app status` lists no errors after switching to the layout.
 - The tab bar shows Files, Changes, Work; clicking Work opens and closes the panel.
 - With a `DEMO` file: the list shows 3 + 3 + 6 rows and the "demo data" badge; `#485` opens
@@ -173,5 +264,13 @@ opens every diff). Delete the file to go live.
   their code and three nits; Files changed shows `cache.ts +27 −0`, `service.ts +10 −2`,
   `cache.test.ts +22 −0`; Approve then "Add to queue" adds the "Approved" and
   "In merge queue" chips and removes `#485` from the list on the next load.
+- Still with it: opening `#482` (your own) shows "+ Add reviewer" in the Reviewers card;
+  typing a few letters narrows the four people and a click adds a "requested" chip. On a
+  nit, "Copy prompt" turns into "Prompt copied ✓" and the clipboard holds the prompt.
 - Without it: the three sections fill from `gh` and Linear, and opening a real pull request
-  shows its description, diff and a generated guide.
+  shows its description, diff and a generated guide. After Copilot reviews a listed pull
+  request, within a minute its row shows "Copilot reviewed" and a notification appears.
+- With a `DEMO` file in `mods/docker`: the sidebar shows "Docker 4 of 6 running" with six
+  rows; the square on `api` makes it "3 of 6 running" and turns the button into a triangle.
+  Without it: the rows match `docker ps -a`, and a container stopped from a terminal
+  changes its row within 5 seconds.

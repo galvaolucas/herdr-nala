@@ -3,16 +3,25 @@
 // A PR also has a Guide tab (reading order and nits, written by Claude through guide.sh),
 // a Files changed tab, and a box to comment; PRs waiting for my review can also be
 // approved or sent back with Request changes, and open PRs can be merged or queued.
+// On my own PRs the Overview lists the reviewers and can request a review from someone.
+// Once a minute the panel asks GitHub whether Copilot published a review on a listed PR; when
+// it did, the lists and the open PR reload, a notification is posted and the row is marked
+// "Copilot reviewed" until that PR is opened.
 // A file named DEMO in this folder swaps every source for the made-up data in demo.js.
 // PRs come from the `gh` CLI. Linear needs a personal API key in LINEAR_KEY_FILE.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, TextView, TextareaState, Textarea } from "gpui-base";
-import { exec, readTextFile, home, appHome, theme, settings, window, checking } from "herdr";
-import { ago, checksSummary, parseDiff } from "./util.js";
+import { v_flex, h_flex, Scrollbar, TextView, TextareaState, Textarea, InputState, Input } from "gpui-base";
+import { exec, readTextFile, home, appHome, theme, settings, window, checking, notify } from "herdr";
+import { ago, bodySections, checksSummary, parseDiff } from "./util.js";
 import { createDemo } from "./demo.js";
 
 const REFRESH_MS = 300000;
+const REVIEW_POLL_MS = 60000; // how often to look for a new Copilot review
+const COPILOT = "copilot-pull-request-reviewer";
+// localStorage: { [PR url]: time of the last Copilot review I have looked at, "" for none }
+const SEEN_KEY = "copilot-seen";
 const MAX_COMMENTS = 15;
+const MAX_REVIEWER_MATCHES = 8;
 const MAX_DIFF_ROWS = 600; // per file; the rest is left to the browser
 const GUIDE_OPEN_ROWS = 200; // in the Guide, longer diffs start collapsed
 const LINEAR_KEY_FILE = () => `${home()}/.config/herdr-work/linear-api-key`;
@@ -23,7 +32,9 @@ const DEMO_FILE = () => `${appHome()}/mods/work/DEMO`;
 const PR_LIST_FIELDS = "repository,number,title,updatedAt,url,isDraft";
 const GUIDE_SCRIPT = () => `${appHome()}/mods/work/guide.sh`;
 const PR_DETAIL_FIELDS = "title,body,state,isDraft,author,headRefName,baseRefName,headRefOid,additions,deletions,mergeStateStatus,autoMergeRequest,"
-  + "changedFiles,reviewDecision,statusCheckRollup,comments,reviews";
+  + "changedFiles,reviewDecision,statusCheckRollup,comments,reviews,reviewRequests,latestReviews";
+const REVIEWERS_QUERY = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) { assignableUsers(first: 100) { nodes { login name } } } }`;
 const LINEAR_LIST_QUERY = `{ viewer { assignedIssues(first: 50, orderBy: updatedAt,
   filter: { state: { type: { nin: ["completed", "canceled", "duplicate"] } } }) {
   nodes { identifier title url priorityLabel updatedAt state { name } } } } }`;
@@ -42,6 +53,9 @@ async function run(command, args, options) {
 }
 
 const gh = async (args) => JSON.parse(await run("gh", args));
+
+// [owner, name, number] of a pull request URL, or [] if it is not one.
+const prRef = (url) => /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(url)?.slice(1) ?? [];
 
 async function linear(query, variables) {
   const key = (await readTextFile(LINEAR_KEY_FILE()))?.trim();
@@ -80,7 +94,7 @@ async function prGuide(item) {
 
 // How this PR can be merged: { open, queue, inQueue, auto, method, ready }, or null if unknown.
 async function mergeInfo(item, pr) {
-  const [, owner, name, number] = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(item.url) ?? [];
+  const [owner, name, number] = prRef(item.url);
   if (!owner) return null;
   try {
     const { repository } = (await gh(["api", "graphql", "-f", `query=${MERGE_QUERY}`, "-f", `owner=${owner}`,
@@ -100,8 +114,35 @@ function cachedGuide(item) {
   try { return JSON.parse(localStorage.getItem(`guide:${item.url}`) ?? "null"); } catch { return null; }
 }
 
+// When Copilot last reviewed each PR: { [url]: ISO time }. PRs it has not reviewed are left out.
+async function copilotReviews(urls) {
+  if (!urls.length) return {};
+  const fields = urls.map((url, i) => `p${i}: resource(url: ${JSON.stringify(url)}) { ... on PullRequest {
+    reviews(last: 30) { nodes { author { login } submittedAt } } } }`);
+  const { data } = await gh(["api", "graphql", "-f", `query=query { ${fields.join(" ")} }`]);
+  const latest = {};
+  urls.forEach((url, i) => {
+    const times = (data[`p${i}`]?.reviews?.nodes ?? [])
+      .filter((review) => review.author?.login === COPILOT && review.submittedAt).map((review) => review.submittedAt).sort();
+    if (times.length) latest[url] = times[times.length - 1];
+  });
+  return latest;
+}
+
+const readSeen = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") ?? {}; } catch { return {}; } };
+
+// The people who can be asked to review this PR: [{ login, name }], sorted by login.
+async function reviewerCandidates(item) {
+  const [owner, name] = prRef(item.url);
+  if (!owner) throw new Error("Not a GitHub pull request");
+  const { repository } = (await gh(["api", "graphql", "-f", `query=${REVIEWERS_QUERY}`, "-f", `owner=${owner}`,
+    "-f", `name=${name}`])).data;
+  return repository.assignableUsers.nodes.sort((a, b) => a.login.localeCompare(b.login));
+}
+
 // Both loaders return { title, facts: string[], body, comments: [{ author, at, body }] };
-// a PR also has headSha and merge (see mergeInfo).
+// a PR also has headSha, merge (see mergeInfo), author and
+// reviewers: [{ name, state }], state being "requested" or what their last review said.
 async function prDetail(item) {
   const pr = await gh(["pr", "view", item.url, "--json", PR_DETAIL_FIELDS]);
   const review = { APPROVED: "Approved", CHANGES_REQUESTED: "Changes requested", REVIEW_REQUIRED: "Review required" };
@@ -109,10 +150,17 @@ async function prDetail(item) {
     .map((c) => ({ author: c.author?.login ?? "?", at: c.createdAt ?? c.submittedAt, body: c.body }))
     .sort((a, b) => new Date(a.at) - new Date(b.at));
   const merge = await mergeInfo(item, pr);
+  const said = { APPROVED: "approved", CHANGES_REQUESTED: "changes requested", COMMENTED: "commented" };
+  const requested = (pr.reviewRequests ?? []).map((r) => ({ name: r.login ?? r.slug ?? r.name ?? "?", state: "requested" }));
+  const reviewed = (pr.latestReviews ?? [])
+    .filter((r) => r.author?.login && r.author.login !== pr.author?.login && !requested.some((q) => q.name === r.author.login))
+    .map((r) => ({ name: r.author.login, state: said[r.state] ?? r.state.toLowerCase() }));
   return {
     title: pr.title,
     headSha: pr.headRefOid,
     merge,
+    author: pr.author?.login ?? null,
+    reviewers: [...requested, ...reviewed],
     facts: [
       pr.isDraft ? "Draft" : pr.state[0] + pr.state.slice(1).toLowerCase(),
       merge?.inQueue ? "In merge queue" : merge?.auto ? "Auto-merge on" : null,
@@ -149,7 +197,7 @@ async function issueDetail(item) {
 // Linear and Claude; createDemo() in demo.js has the same shape with made-up data.
 const live = {
   demo: false,
-  searchPrs, linearIssues, prDetail, issueDetail, prGuide,
+  searchPrs, linearIssues, prDetail, issueDetail, prGuide, reviewerCandidates, copilotReviews,
   prDiff: (item) => run("gh", ["pr", "diff", item.url], { timeout: 60000 }),
   // kind: "approve", "comment" or "changes"
   review(item, kind, body) {
@@ -162,12 +210,28 @@ const live = {
     const how = merge.queue ? [] : [`--${merge.method}`, ...(merge.ready ? [] : ["--auto"])];
     return run("gh", ["pr", "merge", item.url, ...how]);
   },
+  requestReviewer(item, login) {
+    const [owner, name, number] = prRef(item.url);
+    return run("gh", ["api", "-X", "POST", `repos/${owner}/${name}/pulls/${number}/requested_reviewers`, "-f", `reviewers[]=${login}`]);
+  },
   openUrl(url) { exec("open", [url]); },
 };
 
 // The code font may fuse runs like === or => into one ligature glyph, which then overlaps the
 // text after it. A zero-width non-joiner between operator characters keeps them apart.
 const unfuse = (text) => text.replace(/([=!<>|&:+*\/.~#^?-])(?=[=!<>|&:+*\/.~#^?-])/g, "$1\u200C");
+
+// The color of one Overview chip, from what it says: green for good news, red for bad, yellow for
+// waiting. Anything it does not recognize stays muted.
+function factTone(fact, t) {
+  if (/^(Open|Approved|Done|Completed)$|checks passed$/.test(fact)) return t.ansi2;
+  if (/^(Closed|Changes requested|Urgent|Canceled)$|checks failing$/.test(fact)) return t.ansi1;
+  if (/^(Review required|High|In Review)$|checks running$/.test(fact)) return t.ansi3;
+  if (/^(In merge queue|Auto-merge on|In Progress)$/.test(fact)) return t.ansi4;
+  if (fact === "Merged") return t.ansi5;
+  if (fact.includes(" → ")) return t.ansi6;
+  return t.muted;
+}
 
 export default class Work extends View {
   init(_props, cx) {
@@ -181,9 +245,22 @@ export default class Work extends View {
     this.open = null; // { item, detail, error } while a PR or issue is shown
     this.review = TextareaState.new({ placeholder: "Leave a comment…", rows: 3 });
     this.review.on("change", (_e, cx) => cx.notify());
+    this.reviewerFilter = InputState.new({ placeholder: "Filter people, Enter picks the first…" });
+    this.reviewerFilter.on("change", (_e, cx) => cx.notify());
+    this.reviewerFilter.on("submit", (_e, cx) => {
+      const first = this.open?.reviewers.picking ? this.reviewerMatches()[0] : null;
+      if (first) this.requestReviewer(first, cx);
+    });
     this.api = live;
     this.startView = null; // demo only: the view to open after the first load
+    this.copilot = {}; // PR url -> time of Copilot's latest review, as of the last poll
+    this.announced = {}; // PR url -> the review time already reloaded and notified for
+    this.fresh = new Set(); // urls of PRs with a Copilot review I have not opened yet
     if (checking()) return;
+    cx.timer.every(REVIEW_POLL_MS, (cx) => {
+      if (window()?.visible === false) return;
+      this.pollCopilot(cx);
+    });
     cx.timer.every(REFRESH_MS, (cx) => {
       if (window()?.visible === false) return;
       this.refresh(cx);
@@ -211,9 +288,47 @@ export default class Work extends View {
       this.loading = false;
       this.updated = new Date();
       this.openStartView(cx);
+      this.pollCopilot(cx);
       cx.notify();
     });
     cx.notify();
+  }
+
+  // Looks for Copilot reviews newer than the ones I have seen. The first time a PR is polled its
+  // current review is the baseline, so only reviews published after that count as new.
+  pollCopilot(cx) {
+    if (this.pollingCopilot) return;
+    const prs = this.sections.flatMap((section) => section.rows).filter((item) => item.kind === "pr");
+    const urls = [...new Set(prs.map((item) => item.url))];
+    if (!urls.length) return;
+    this.pollingCopilot = true;
+    cx.spawn(async (cx) => {
+      try {
+        const latest = await this.api.copilotReviews(urls), seen = readSeen(), fresh = new Set();
+        let reload = false;
+        for (const url of urls) {
+          const at = latest[url];
+          if (!(url in seen)) seen[url] = at ?? "";
+          if (!at || at <= seen[url]) continue;
+          const news = this.announced[url] !== at, watching = this.open?.item.url === url;
+          this.announced[url] = at;
+          if (watching) seen[url] = at; else fresh.add(url);
+          if (!news) continue;
+          reload = true;
+          const item = prs.find((row) => row.url === url);
+          notify({ title: `Copilot reviewed ${item.tag}`, body: item.title, level: "info" });
+        }
+        // Forget PRs that left the lists, unless a list failed to load and may only look shorter.
+        if (this.sections.every((section) => section.loaded && !section.error)) {
+          for (const url of Object.keys(seen)) if (!urls.includes(url)) delete seen[url];
+        }
+        localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+        this.copilot = latest; this.fresh = fresh;
+        if (reload) { this.refresh(cx); this.refreshOpen(cx); }
+      } catch { /* GitHub did not answer; the next tick asks again */ }
+      this.pollingCopilot = false;
+      cx.notify();
+    });
   }
 
   openStartView(cx) {
@@ -237,7 +352,7 @@ export default class Work extends View {
   // The guide is not rewritten: it costs a Claude run, and it flags itself when the PR moved on.
   refreshOpen(cx) {
     const open = this.open;
-    if (!open || !open.detail || open.send === "busy" || Object.values(open.actions).includes("busy")) return;
+    if (!open || !open.detail || open.send === "busy" || open.reviewers.busy || Object.values(open.actions).includes("busy")) return;
     cx.spawn(async (cx) => {
       try {
         const detail = await this.loadDetail(open.item);
@@ -256,9 +371,15 @@ export default class Work extends View {
       actions: { approve: null, merge: null }, mergePlan: null,
       guide: item.kind === "pr" && !this.api.demo ? cachedGuide(item) : null, guideError: null, guideLoading: false, send: null,
       guideToggled: new Set(),
+      // people: who can be asked (loaded when the picker first opens); busy: the login being requested.
+      reviewers: { picking: false, people: null, loading: false, busy: null, note: null, error: null },
     };
     this.review.set_value("");
+    this.reviewerFilter.set_value("");
     this.open = open;
+    if (this.fresh.delete(item.url)) {
+      localStorage.setItem(SEEN_KEY, JSON.stringify({ ...readSeen(), [item.url]: this.copilot[item.url] ?? "" }));
+    }
     cx.spawn(async (cx) => {
       try { open.detail = await this.loadDetail(item); }
       catch (e) { open.error = String(e?.message ?? e); }
@@ -307,6 +428,30 @@ export default class Work extends View {
     cx.notify();
   }
 
+  // Puts the PR's or issue's URL on the clipboard and says so in the header for two seconds.
+  copyLink(cx) {
+    const open = this.open;
+    cx.write_to_clipboard(open.item.url);
+    open.copied = true;
+    cx.timer.after(2000, (cx) => { open.copied = false; if (this.open === open) cx.notify(); });
+    cx.notify();
+  }
+
+  // Puts a short prompt for one nit on the clipboard, to paste into Claude, and marks that
+  // nit as copied for two seconds.
+  copyNitPrompt(nit, index, cx) {
+    const open = this.open;
+    cx.write_to_clipboard(
+      `Address this review nit on ${open.item.url}\n\nFile: ${nit.path}:${nit.line}\nNit: ${nit.comment}\n`);
+    open.nitCopied = index;
+    cx.timer.after(2000, (cx) => {
+      if (open.nitCopied !== index) return;
+      open.nitCopied = null;
+      if (this.open === open) cx.notify();
+    });
+    cx.notify();
+  }
+
   // Shows one file's diff in the Files changed tab.
   jumpToFile(path, cx) {
     this.open.expanded.add(path);
@@ -329,6 +474,83 @@ export default class Work extends View {
       if (this.open === open) cx.notify();
     });
     cx.notify();
+  }
+
+  openReviewerPicker(cx) {
+    const open = this.open, state = open.reviewers;
+    state.picking = true; state.note = null; state.error = null;
+    this.reviewerFilter.set_value("");
+    this.reviewerFilter.focus();
+    if (!state.people && !state.loading) {
+      state.loading = true;
+      cx.spawn(async (cx) => {
+        try { state.people = await this.api.reviewerCandidates(open.item); }
+        catch (e) { state.error = String(e?.message ?? e); }
+        state.loading = false;
+        if (this.open === open) cx.notify();
+      });
+    }
+    cx.notify();
+  }
+
+  // The people the picker offers now: not the author, not already asked, matching the filter.
+  reviewerMatches() {
+    const { detail, reviewers } = this.open, filter = this.reviewerFilter.value().trim().toLowerCase();
+    const taken = new Set([detail.author, ...detail.reviewers.filter((r) => r.state === "requested").map((r) => r.name)]);
+    return (reviewers.people ?? [])
+      .filter((person) => !taken.has(person.login) && `${person.login} ${person.name ?? ""}`.toLowerCase().includes(filter))
+      .slice(0, MAX_REVIEWER_MATCHES);
+  }
+
+  requestReviewer(person, cx) {
+    const open = this.open, state = open.reviewers;
+    if (state.busy) return;
+    state.busy = person.login; state.error = null;
+    cx.spawn(async (cx) => {
+      try {
+        await this.api.requestReviewer(open.item, person.login);
+        state.note = `Review requested from ${person.login}`;
+        state.picking = false;
+        if (this.open === open) this.reviewerFilter.set_value("");
+        try { open.detail = await this.api.prDetail(open.item); } catch { /* keep the previous detail */ }
+      } catch (e) { state.error = String(e?.message ?? e); }
+      state.busy = null;
+      if (this.open === open) cx.notify();
+    });
+    cx.notify();
+  }
+
+  // Who reviews this PR; on my own PRs, also the picker that asks someone else.
+  reviewersBlock(t) {
+    const open = this.open, { item, detail } = open, state = open.reviewers;
+    const tone = { approved: t.ansi2, "changes requested": t.ansi1, commented: t.ansi4, requested: t.ansi3 };
+    const chip = (who) => this.chip(`${who.name} · ${who.state}`, tone[who.state] ?? t.muted);
+    const matches = state.picking ? this.reviewerMatches() : [];
+    const empty = state.loading ? "Loading people…" : state.people ? "No one matches" : "";
+    return v_flex().flex_none().w_full().gap(6)
+      .child(h_flex().flex_wrap().gap(6).items_center()
+        .children(detail.reviewers.map(chip))
+        .when(!detail.reviewers.length, (el) => el.child(div().text_size(11).text_color(t.dim).child("None yet")))
+        .when(!item.reviewable && !state.picking, (el) => el.child(
+          this.button("work-reviewer-add", "+ Add reviewer", t, (_e, cx) => this.openReviewerPicker(cx))))
+        .when(Boolean(state.note) && !state.picking, (el) => el.child(div().text_size(11).text_color(t.ansi2).child(`${state.note} ✓`))))
+      .when(state.picking, (el) => el.child(v_flex().w_full().gap(4).p(8).rounded(8).bg(t.raised)
+        .child(h_flex().gap(6).items_center()
+          .child(div().id("work-reviewer-filter").flex_1().min_w(0).h(28).px(8).flex().items_center().rounded(7)
+            .border_1().border_color(t.border).text_size(12)
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.reviewerFilter)))
+          .child(this.button("work-reviewer-cancel", "Cancel", t, (_e, cx) => {
+            state.picking = false; state.error = null; this.reviewerFilter.blur(); cx.notify();
+          })))
+        .children(matches.map((person) => h_flex().id(`work-reviewer-${person.login}`).h(26).flex_none().px(8).gap(8)
+          .items_center().rounded(6).text_size(12)
+          .when(!state.busy, (row) => row.cursor_pointer().hover((s) => s.bg(t.hover))
+            .on_click((_e, cx) => this.requestReviewer(person, cx)))
+          .child(div().flex_none().text_color(state.busy && state.busy !== person.login ? t.dim : t.foreground).child(person.login))
+          .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim)
+            .child(state.busy === person.login ? "Requesting…" : person.name ?? ""))))
+        .when(!matches.length && Boolean(empty), (el) => el.child(div().px(8).py(4).text_size(11).text_color(t.dim).child(empty)))))
+      .when(Boolean(state.error), (el) => el.child(div().text_size(11).text_color(t.ansi1).child(`Reviewer not added: ${state.error}`)));
   }
 
   reviewBox(t) {
@@ -391,6 +613,9 @@ export default class Work extends View {
         .child(h_flex().gap(8).items_center()
           .child(div().id(`work-nit-file-${i}`).flex_1().min_w(0).truncate().text_size(11).text_color(t.accent).cursor_pointer()
             .on_click((_e, cx) => this.jumpToFile(nit.path, cx)).child(`${nit.path.split("/").pop()}:${nit.line}`))
+          .child(open.nitCopied === i
+            ? div().flex_none().px(8).text_size(11).text_color(t.ansi2).child("Prompt copied ✓")
+            : this.button(`work-nit-copy-${i}`, "Copy prompt", t, (_e, cx) => this.copyNitPrompt(nit, i, cx)))
           .child(this.button(`work-nit-add-${i}`, "Add to review", t, (_e, cx) => {
             const draft = this.review.value().trimEnd();
             this.review.set_value(`${draft ? draft + "\n" : ""}- nit, \`${nit.path}:${nit.line}\`: ${nit.comment}\n`);
@@ -525,6 +750,28 @@ export default class Work extends View {
       .child(tab("files", open.files ? `Files changed ${open.files.length}` : "Files changed", (_e, cx) => this.showFiles(cx)));
   }
 
+  // A small tinted label: the color as text on a faint wash of itself.
+  chip(text, color) {
+    return div().flex_none().px(6).py(2).rounded(5).bg(color + "1c").text_size(11).text_color(color).child(text);
+  }
+
+  // One block of the Overview: a colored dot and label, then the content.
+  card(t, label, color, children) {
+    return v_flex().flex_none().w_full().gap(8).p(10).rounded(8).bg(t.surface).border_1().border_color(t.border)
+      .child(h_flex().flex_none().gap(6).items_center()
+        .child(div().w(6).h(6).flex_none().rounded(3).bg(color))
+        .child(div().flex_1().min_w(0).truncate().text_size(11).font_semibold().text_color(color).child(label)))
+      .children(children);
+  }
+
+  // The diff size chip, additions in green and deletions in red.
+  diffChip(fact, t) {
+    const [, add, del, rest] = /^(\+\d+) (−\d+)(.*)$/.exec(fact);
+    return h_flex().flex_none().gap(5).px(6).py(2).rounded(5).bg(t.raised).text_size(11)
+      .child(div().text_color(t.ansi2).child(add)).child(div().text_color(t.ansi1).child(del))
+      .child(div().text_color(t.muted).child(rest.trim()));
+  }
+
   button(id, label, t, action) {
     return div().id(id).h(24).px(8).flex().flex_none().items_center().rounded(6).text_size(11)
       .text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover)).on_click(action).child(label);
@@ -536,6 +783,8 @@ export default class Work extends View {
       .on_click((_e, cx) => this.show(item, cx))
       .child(div().flex_none().text_size(11).text_color(t.accent).child(item.tag))
       .child(div().flex_1().min_w(0).truncate().child(item.title))
+      .when(this.fresh.has(item.url), (el) => el.child(div().flex_none().px(5).py(1).rounded(4).border_1()
+        .border_color(t.accent).text_size(10).text_color(t.accent).child("Copilot reviewed")))
       .child(div().flex_none().max_w(90).truncate().text_size(11).text_color(t.muted).child(item.note))
       .child(div().flex_none().w(26).text_right().text_size(11).text_color(t.dim).child(item.when));
   }
@@ -577,13 +826,18 @@ export default class Work extends View {
     const comments = detail?.comments.slice(-MAX_COMMENTS) ?? [];
     const hidden = (detail?.comments.length ?? 0) - comments.length;
     const markdown = (id, text) => TextView.markdown(`work-md-${item.key}-${id}`, text).selectable(true);
+    const sections = bodySections(detail?.body), sectionColors = [t.ansi6, t.ansi3, t.ansi2, t.ansi4];
     return [
       h_flex().h(42).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border)
         .child(this.button("work-back", "‹ Back", t, (_e, cx) => { this.open = null; cx.notify(); }))
         .child(div().text_size(12).text_color(t.accent).child(item.tag))
         .child(div().flex_1())
         .children(this.actionControls(actions, t))
-        .when(!armed, (el) => el.child(this.button("work-browser", "Open in browser", t, () => this.api.openUrl(item.url)))),
+        .when(!armed, (el) => el
+          .child(this.open.copied
+            ? div().flex_none().px(8).text_size(11).text_color(t.ansi2).child("Link copied ✓")
+            : this.button("work-copy-link", "Copy link", t, (_e, cx) => this.copyLink(cx)))
+          .child(this.button("work-browser", "Open in browser", t, () => this.api.openUrl(item.url)))),
       ...(item.kind === "pr" ? [this.tabStrip(t)] : []),
       ...failures.map((action) => div().flex_none().px(14).py(6).text_size(12).text_color(t.ansi1)
         .child(`${action.label} failed: ${this.open.actions[action.key]}`)),
@@ -595,17 +849,22 @@ export default class Work extends View {
           .when(tab === "overview" && Boolean(error), (el) => el.child(div().flex_none().text_color(t.ansi1).child(error ?? "")))
           .when(tab === "overview" && !detail && !error, (el) => el.child(div().flex_none().text_color(t.dim).child("Loading…")))
           .when(tab === "overview" && Boolean(detail), (el) => el
-            .child(h_flex().flex_none().flex_wrap().gap(6).children(detail.facts.map((fact) =>
-              div().px(6).py(2).rounded(5).border_1().border_color(t.border).text_size(11).text_color(t.muted).child(fact))))
-            .child(div().flex_none().w_full().child(detail.body?.trim()
-              ? markdown("body", detail.body)
-              : div().text_color(t.dim).child("No description")))
+            .child(this.card(t, "Status", t.ansi4, [h_flex().flex_wrap().gap(6).children(detail.facts.map((fact) =>
+              /^\+\d+ −\d+/.test(fact) ? this.diffChip(fact, t) : this.chip(fact, factTone(fact, t))))]))
+            .when(item.kind === "pr", (el) => el.child(this.card(t, "Reviewers", t.ansi5, [this.reviewersBlock(t)])))
+            // The description, one card per heading it has.
+            .children(sections.map((section, i) => this.card(t, section.title, sectionColors[i % sectionColors.length],
+              [markdown(`body-${i}`, section.text)])))
+            .when(!sections.length, (el) => el.child(this.card(t, "Description", t.ansi6,
+              [div().text_color(t.dim).child("No description")])))
             .when(comments.length > 0, (el) => el
-              .child(div().flex_none().pt(6).border_t(1).border_color(t.border).text_size(11).font_semibold().text_color(t.muted)
+              .child(div().flex_none().pt(4).text_size(11).font_semibold().text_color(t.muted)
                 .child(hidden > 0 ? `Last ${comments.length} of ${detail.comments.length} comments` : `Comments ${comments.length}`))
-              .children(comments.map((comment, i) => v_flex().flex_none().w_full().gap(4).p(8).rounded(8).bg(t.surface)
-                .child(h_flex().gap(6).text_size(11)
-                  .child(div().font_semibold().child(comment.author))
+              .children(comments.map((comment, i) => v_flex().flex_none().w_full().gap(4).p(10).rounded(8).bg(t.surface)
+                .border_1().border_color(t.border)
+                .child(h_flex().gap(6).items_center().text_size(11)
+                  .child(div().w(6).h(6).flex_none().rounded(3).bg(comment.author.startsWith("copilot") ? t.ansi5 : t.accent))
+                  .child(div().font_semibold().text_color(comment.author.startsWith("copilot") ? t.ansi5 : t.accent).child(comment.author))
                   .child(div().text_color(t.dim).child(`${ago(comment.at)} ago`)))
                 .child(markdown(`c${i}`, comment.body)))))))
         .child(Scrollbar.vertical(`work-detail-${tab}`).absolute().inset_0()),

@@ -42,3 +42,17 @@ export function parseDiff(text) {
   }
   return files;
 }
+
+// Splits a Markdown description at its headings: [{ title, text }]. The text before the first
+// heading is titled `intro`. Headings inside a code fence are left alone; empty parts are dropped.
+export function bodySections(body, intro = "Description") {
+  const sections = [{ title: intro, lines: [] }];
+  let fenced = false;
+  for (const line of (body ?? "").split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const heading = fenced ? null : /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    if (heading) sections.push({ title: heading[1].replace(/[*_`]/g, ""), lines: [] });
+    else sections[sections.length - 1].lines.push(line);
+  }
+  return sections.map(({ title, lines }) => ({ title, text: lines.join("\n").trim() })).filter((section) => section.text);
+}
