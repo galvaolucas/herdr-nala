@@ -1,0 +1,80 @@
+# Nala the cat
+
+A layout for the [Herdr](https://herdr.dev) desktop app, dressed after Nala, a calico cat.
+It is Herdr's default window plus:
+
+- **A Work panel** with your open GitHub pull requests, the ones waiting for your review and
+  your open Linear issues. Read a pull request, its diff and a review guide with nits written
+  by Claude; request a reviewer, update the branch, comment, request changes, approve, merge
+  or queue it, without leaving the terminal window.
+- **Copilot review alerts**: a notification and a mark on the row when Copilot publishes a
+  review on any listed pull request.
+- **A Docker section** in the sidebar: every container on the machine, with a button to stop
+  or start each.
+- **Nala**: she sits in the bottom right corner swaying her tail, her face hops wherever an
+  agent is working, and the window wears her colors (near-black, orange and cream).
+
+![Nala the cat](preview.png)
+
+![Nala and the working mark](preview-nala.png)
+
+![Docker section](preview-docker.png)
+
+The pictures show demo data, not a real repository or machine.
+
+## Install
+
+**With an agent.** In a Herdr terminal, ask your coding agent to add the layout
+`herdr.dev/layouts/galvaolucas/herdr-nala` (or this repository's URL). Herdr's guide tells it
+what to do, and it will tell you first what the mods read, run and reach.
+
+**By hand.**
+
+```sh
+git clone https://github.com/galvaolucas/herdr-nala.git
+cd herdr-nala
+cp layouts/nala-the-cat.json ~/.config/herdr-app/layouts/
+cp themes/*.json ~/.config/herdr-app/themes/
+cp -R mods/* ~/.config/herdr-app/mods/
+herdr-app do layout.switch '{"name":"nala-the-cat"}'
+```
+
+Check first that you have no mods of your own named `work`, `work-tabs`, `docker`, `cat`,
+`nala-agents` or `nala-pane`: `cp` would overwrite them. `ctrl-shift-l` switches back to your
+previous layout, and deleting the copied files removes this one.
+
+## What it needs
+
+| For | You need |
+|---|---|
+| Pull requests | the [`gh`](https://cli.github.com) CLI, logged in |
+| Review guides | [`jq`](https://jqlang.github.io/jq/) and the `claude` CLI, logged in |
+| Linear issues | a personal API key saved in `~/.config/herdr-work/linear-api-key` |
+| Docker section | the `docker` CLI and a running Docker |
+| Nala's idle mode | macOS (it reads the system idle time) |
+
+Each part works without the others: a missing piece only leaves its own section empty, with a
+message saying why.
+
+## Good to know
+
+- **It acts as you.** The Work panel posts reviews, requests reviewers, updates branches and
+  merges with your `gh` login. Approve, Update branch, merge and Request changes ask for a
+  second click; requesting a reviewer and stopping a container do not.
+- **Review guides go to Claude.** Each guide sends that pull request's title, description and
+  diff to Claude on your account.
+- **Try it without touching anything.** An empty file named `DEMO` in `mods/work/` (and one
+  in `mods/docker/`) swaps the real sources for made-up data. Delete it to go live.
+- **Nala is always there by default.** Set `ALWAYS = false` at the top of `mods/cat/main.js`
+  and she only comes after 5 minutes without a key, click or scroll. Drag her wherever you
+  like; she stays where you drop her.
+- **Three mods are frozen copies of Herdr's own** (`work-tabs`, `nala-agents`, `nala-pane`),
+  made with Herdr 0.1.18. They do not receive Herdr's later updates.
+- `themes/sorbet.json` is a second, optional dark theme: near-black with pastels and a
+  lavender gray accent.
+
+## How it is built
+
+[`RECIPE.md`](RECIPE.md) is the full brief: what every part looks like, how it behaves, the
+commands it runs, its limits, and how to check a build. It is written so that an agent can
+rebuild the layout from scratch.
