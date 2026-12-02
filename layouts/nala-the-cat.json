@@ -158,6 +158,13 @@
                       "content": {
                         "mod": "work"
                       }
+                    },
+                    {
+                      "id": "logs",
+                      "type": "block",
+                      "content": {
+                        "mod": "docker-logs"
+                      }
                     }
                   ],
                   "active": "work"

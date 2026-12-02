@@ -7,8 +7,9 @@ diff, get a review guide with nits written by Claude, ask someone to review it, 
 branch, comment, request changes, approve, and merge or add it to the merge queue, without
 leaving the terminal window. The panel tells you when Copilot publishes a review on any listed
 pull request. In the sidebar, under Agents, a **Docker** section lists the containers on this
-machine with a button to stop or start each. And **Nala** herself: she sits in the bottom
-right corner swaying her tail, her face hops wherever an agent is working, and the whole
+machine with a button to stop or start each, and clicking one shows its logs in a **Logs**
+tab of the side panel. And **Nala** herself: after 5 minutes without input she comes to sit in
+the bottom right corner swaying her tail, her face hops wherever an agent is working, and the whole
 window wears her colors: near-black, orange and cream.
 
 ![Nala the cat](preview.png)
@@ -117,6 +118,20 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
   "Docker is not installed.".
 - When the sidebar is narrowed to its rail (under 160px) only the dots are shown.
 
+**Logs tab** (side panel, after Work; `surface` fill, 13px text)
+
+- The tab bar shows a fourth button, Logs, while at least one container runs, and while the
+  panel is open on it.
+- Top row, 42px, scrolling sideways: one 24px chip per running container (a 6px dot and the
+  service name), the chosen one on `selected`. A stopped container gets a chip only while it
+  is the chosen one.
+- Second row: the container name, its status and "live" or "paused" in 11.5px `dim`, then
+  three bordered 12px buttons: Pause (Resume), End, Copy ("Copied ✓" for 1.5 seconds).
+- Below, on `canvas`, the last 400 lines in the terminal font at 12px, wrapping: `muted`,
+  lines with error, fatal, panic, exception or traceback in `blocked`, lines with warn or
+  warning in `working`. "Loading…" until the first read; "This container has not written any
+  logs." when empty; Docker's message in `blocked` when the read fails.
+
 ## How it behaves
 
 - The lists reload every 5 minutes while the window is visible, and when Refresh is clicked.
@@ -147,7 +162,11 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
   with no confirmation; the button is `dim` and does nothing until the command returns. A
   failure puts "failed" in `blocked` on the row, with Docker's message in the tooltip. A
   row's tooltip is otherwise the container name and its status ("Up 3 hours"). Clicking
-  the header folds the section.
+  the header folds the section. Clicking a row (not its button) opens the side panel on
+  the Logs tab for that container, running or not.
+- Logs: read again every 2 seconds while the tab is on screen and not paused. The view stays
+  at the end as lines arrive unless it was scrolled up; End goes back there. Copy puts the
+  lines on screen in the clipboard. With no container chosen, the first running one shows.
 - "Add to review" appends `- nit, \`path:line\`: comment` to the review box. Nothing is
   posted until Comment or Request changes is clicked.
 - The guide is written the first time the Guide tab is opened on a pull request, then kept
@@ -171,9 +190,10 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
   the turning ring.
 - Nala's tail sways: the tip swings about 14px to the right and back every 1.8 seconds, the
   base stays put, the rest bends in between. She can be dragged anywhere in the window and
-  stays where dropped. Clicks on her do not reach what is under her. With `ALWAYS = false` in
-  `mods/cat/main.js` she only comes after 5 minutes without a key, click or scroll anywhere
-  on the Mac, and leaves within 2 seconds of the next one.
+  stays where dropped. Clicks on her do not reach what is under her. She only comes after 5
+  minutes without a key, click or scroll anywhere on the Mac (up to 20 seconds late), and
+  leaves within 2 seconds of the next one. With `ALWAYS = true` in `mods/cat/main.js` she is
+  always there.
 
 **Demo mode.** A file named `DEMO` in `mods/work/` replaces GitHub, Linear and Claude with
 the made-up data in `demo.js` (six pull requests in `northwind/orbit`, six `ORB-` issues, one
@@ -184,7 +204,7 @@ to start on, for example `{"open": "review:0", "tab": "guide"}` (section `mine`,
 opens every diff). Delete the file to go live. In demo mode the reviewer picker offers four
 made-up people and Copilot never reviews. A `DEMO` file in `mods/docker/` does the same for
 the Docker section: six made-up `orbit` containers, four running, whose buttons only change
-that in-memory copy.
+that in-memory copy, and whose logs are 41 made-up lines.
 
 ## Built from
 
@@ -195,6 +215,8 @@ that in-memory copy.
   "block", "content": { "mod": "work" } }`, active by default, in a 520px `panel` that is
   not hidden. And `sidebar-lists` has a third child after `agents`: `{ "id": "docker",
   "type": "block", "content": { "mod": "docker" }, "size": { "weight": 0.7 }, "min": 70 }`.
+  The `panel-body` stack has a fourth child, `{ "id": "logs", "type": "block", "content":
+  { "mod": "docker-logs" } }`.
 - `themes/nala-the-cat.json`: named like the layout, so it is the layout's own theme.
   `themes/sorbet.json` (optional) is another dark theme: near-black, off-white, pastels and a
   lavender gray accent.
@@ -225,6 +247,12 @@ that in-memory copy.
   map of containers with a command under way and a map of failures; `play.svg` and
   `stop.svg`, 24px viewBox, 2px stroke. It uses `mods/cat/cat-face.svg` (the same hopping
   face while a start or stop runs) and `mods/workspace-chrome/chevron-right.svg`, and reads the sidebar's width from `layout()` as `agents` does.
+  It shares the list with `setShared("docker", { demo, containers })` and the clicked
+  container's id with `setShared("docker.logs", id)`.
+- `mods/docker-logs/` (`"place": "none"`): `main.js`, one `View` holding the lines of the
+  chosen container and a `ScrollHandle`; `logs.svg`, the tab's icon, 16px viewBox. It reads
+  `shared("docker")` and `shared("docker.logs")`, and `work-tabs` reads `shared("docker")`
+  to decide whether the Logs button shows.
 - Shipped mods used as they are: `spaces`, `workspace-chrome`, `files`, `changes`,
   `workspace-status`, `new-menu`.
 - `herdr` functions: `exec`, `readTextFile`, `home`, `appHome`, `theme`, `settings`,
@@ -253,6 +281,8 @@ that in-memory copy.
   - `docker ps -a --format <ID, Names, State, Status, the com.docker.compose.project and
     com.docker.compose.service labels, Ports, tab separated>` every 5 seconds;
     `docker start <id>` and `docker stop <id>`
+  - `sh -c 'docker logs --tail 400 <id> 2>&1'` every 2 seconds while the Logs tab is open
+    (through `sh` so stdout and stderr keep their order)
   - `open <url>`
   - `mods/work/guide.sh <url>`, which runs `gh`, `jq` and
     `claude -p --tools "" --strict-mcp-config --no-session-persistence --model sonnet
@@ -267,7 +297,11 @@ that in-memory copy.
   works and the section says why it is empty. Stop has no confirmation and a stopped
   database takes whatever depended on it down with it. A stop can take 10 seconds or more
   (Docker's grace period); the command is given 60. Containers are started and stopped one
-  by one: there is no button for a whole compose project, and no remove, restart or logs.
+  by one: there is no button for a whole compose project, and no remove or restart.
+- Logs are the last 400 lines read again in full every 2 seconds, not a stream: older lines
+  are not reachable, there is no search, and the text cannot be selected (hence Copy).
+  Terminal colors are stripped. A separate window for the logs worked too, but Esc does not
+  close a window and it covered the terminal.
 - Requesting a review notifies that person on GitHub at once and the panel cannot undo it;
   remove a reviewer in the browser. Only the first 100 assignable people are offered, and
   no teams.
@@ -298,9 +332,11 @@ that in-memory copy.
   A tail drawn as one picture can only slide; the string of beads is what lets it bend.
   Fading between two drawn poses shows both half-transparent in between and looks bad.
 - `image()` loads a picture a moment after the first frame: a capture taken at once is empty.
-- The idle mode (`ALWAYS = false`) reads macOS's `HIDIdleTime` with `ioreg`: it is the whole
+- Nala's idle watch reads macOS's `HIDIdleTime` with `ioreg`: it is the whole
   Mac's idle time, not Herdr's, and on other systems she never comes.
 - `exec` has no stdin, which is why the guide is a shell script that pipes into `claude`.
+- A sideways scroll row (`overflow_x_scrollbar`) with no height takes all the height left:
+  the Logs tab's chips row has `h(42)`.
 - A scroll area needs a definite height: the lists sit in an `absolute().inset_0()` child of
   a `relative().flex_1().min_h(0)` box, as the shipped Changes mod does.
 - `herdr-app check` runs `init()` for real: the first load is behind `if (checking()) return`.
@@ -313,13 +349,16 @@ that in-memory copy.
 
 ## Done when
 
-- `herdr-app check` passes for `mods/work`, `mods/work-tabs`, `mods/docker`, `mods/cat`,
+- `herdr-app check` passes for `mods/work`, `mods/work-tabs`, `mods/docker`, `mods/docker-logs`, `mods/cat`,
   `mods/nala-agents` and `mods/nala-pane`, and
   `herdr-app status` lists no errors after switching to the layout.
-- Nala sits in the bottom right corner with no card behind her and her tail sways;
-  `herdr-app status` lists one overlay, `cat`. A working agent shows her hopping face in the
+- After 5 minutes without input (or at once with `ALWAYS = true`) Nala sits in the bottom
+  right corner with no card behind her and her tail sways; `herdr-app status` lists one
+  overlay, `cat`, and none again a few seconds after the next key or click. A working agent shows her hopping face in the
   agents list, its tab and its pane header. The focused pane's border is orange.
-- The tab bar shows Files, Changes, Work; clicking Work opens and closes the panel.
+- The tab bar shows Files, Changes, Work; clicking Work opens and closes the panel. With a
+  container running it also shows Logs; clicking a container in the sidebar opens the panel
+  on that container's last lines, and new lines appear within 2 seconds.
 - With a `DEMO` file: the list shows 3 + 3 + 6 rows and the "demo data" badge; `#485` opens
   with Approve and "Add to queue" in the header; the Guide tab shows three sections with
   their code and three nits; Files changed shows `cache.ts +27 −0`, `service.ts +10 −2`,

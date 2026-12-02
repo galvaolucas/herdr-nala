@@ -9,9 +9,9 @@
 import { View, div, image } from "gpui-kit";
 import { exec, props, settings, window, checking, openOverlay, closeOverlay } from "herdr";
 
-const ALWAYS = true;
+const ALWAYS = false;
 const IDLE_S = 300; // seconds without input before she comes to sit
-const TICK_MS = 2000, IDLE_EVERY = 10; // input is read every 20 s, every 2 s while she is out
+const WATCH_MS = 20000, LEAVE_MS = 2000; // how often input is read: while she is away, while she is out
 const W = 112, H = 96; // her box
 // Seconds since the last keyboard, mouse or trackpad input, from macOS.
 const IDLE_COMMAND = "ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1000000000); exit}'";
@@ -33,20 +33,35 @@ for (let i = 0; i < TAIL_PATH.length - 1; i += 1) {
 export default class Cat extends View {
   init(_props, cx) {
     this.role = props()?.role ?? "watch"; // "watch" (the floating copy), "probe" or "cat"
-    if (this.role !== "watch" || checking()) return;
-    this.shown = null; // the overlay she is in, while she shows
-    if (ALWAYS) { this.show(); return; }
-    let tick = 0, reading = false;
-    cx.timer.every(TICK_MS, (cx) => {
-      tick += 1;
-      if (reading || window()?.visible === false || !(this.shown || tick % IDLE_EVERY === 0)) return;
+    if (checking() || this.role === "probe") return;
+    if (ALWAYS) { if (this.role === "watch") this.show(); return; }
+    // Idle mode. The watcher reads the idle time every 20 s and brings her out once it passes
+    // IDLE_S. She reads it herself every 2 s while she is out, and leaves at the first input.
+    let reading = false;
+    const idleTime = async () => {
+      try { return Number((await exec("sh", ["-c", IDLE_COMMAND], { timeout: 5000 })).stdout) || 0; } catch { return 0; } // not macOS: never idle
+    };
+    if (this.role === "cat") {
+      cx.timer.every(LEAVE_MS, (cx) => {
+        if (reading) return;
+        reading = true;
+        cx.spawn(async () => {
+          const idle = await idleTime();
+          reading = false;
+          if (idle < IDLE_S) closeOverlay(props().overlay);
+        });
+      });
+      return;
+    }
+    this.out = false; // whether she was brought out for the current idle stretch
+    cx.timer.every(WATCH_MS, (cx) => {
+      if (reading || window()?.visible === false) return;
       reading = true;
       cx.spawn(async () => {
-        let idle = 0;
-        try { idle = Number((await exec("sh", ["-c", IDLE_COMMAND], { timeout: 5000 })).stdout) || 0; } catch { /* not macOS: never idle */ }
+        const idle = await idleTime();
         reading = false;
-        if (idle >= IDLE_S && !this.shown) this.show();
-        if (idle < IDLE_S && this.shown) { closeOverlay(this.shown); this.shown = null; }
+        if (idle < IDLE_S) this.out = false;
+        else if (!this.out) { this.out = true; this.show(); }
       });
     });
   }
@@ -54,7 +69,7 @@ export default class Cat extends View {
   // A mod cannot ask how big the window is, so a see-through overlay the size of the window
   // measures it, then puts her in the bottom right corner (or where she was last dropped).
   show() {
-    this.shown = openOverlay({ mod: "cat", kind: "window", frame: "none", width: 1, height: 1, props: { role: "probe" } });
+    openOverlay({ mod: "cat", kind: "window", frame: "none", width: 1, height: 1, props: { role: "probe" } });
   }
 
   render() {

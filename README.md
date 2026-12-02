@@ -10,8 +10,9 @@ It is Herdr's default window plus:
 - **Copilot review alerts**: a notification and a mark on the row when Copilot publishes a
   review on any listed pull request.
 - **A Docker section** in the sidebar: every container on the machine, with a button to stop
-  or start each.
-- **Nala**: she sits in the bottom right corner swaying her tail, her face hops wherever an
+  or start each. Click a container to read its logs in a **Logs** tab of the side panel.
+- **Nala**: when you have been away for 5 minutes she comes to sit in the bottom right
+  corner, swaying her tail; her face hops wherever an
   agent is working, and the window wears her colors (near-black, orange and cream).
 
 ![Nala the cat](preview.png)
@@ -39,8 +40,8 @@ cp -R mods/* ~/.config/herdr-app/mods/
 herdr-app do layout.switch '{"name":"nala-the-cat"}'
 ```
 
-Check first that you have no mods of your own named `work`, `work-tabs`, `docker`, `cat`,
-`nala-agents` or `nala-pane`: `cp` would overwrite them. `ctrl-shift-l` switches back to your
+Check first that you have no mods of your own named `work`, `work-tabs`, `docker`, `docker-logs`,
+`cat`, `nala-agents` or `nala-pane`: `cp` would overwrite them. `ctrl-shift-l` switches back to your
 previous layout, and deleting the copied files removes this one.
 
 ## What it needs
@@ -50,8 +51,8 @@ previous layout, and deleting the copied files removes this one.
 | Pull requests | the [`gh`](https://cli.github.com) CLI, logged in |
 | Review guides | [`jq`](https://jqlang.github.io/jq/) and the `claude` CLI, logged in |
 | Linear issues | a personal API key saved in `~/.config/herdr-work/linear-api-key` |
-| Docker section | the `docker` CLI and a running Docker |
-| Nala's idle mode | macOS (it reads the system idle time) |
+| Docker section and Logs tab | the `docker` CLI and a running Docker |
+| Nala coming when you are away | macOS (it reads the system idle time) |
 
 Each part works without the others: a missing piece only leaves its own section empty, with a
 message saying why.
@@ -65,9 +66,10 @@ message saying why.
   diff to Claude on your account.
 - **Try it without touching anything.** An empty file named `DEMO` in `mods/work/` (and one
   in `mods/docker/`) swaps the real sources for made-up data. Delete it to go live.
-- **Nala is always there by default.** Set `ALWAYS = false` at the top of `mods/cat/main.js`
-  and she only comes after 5 minutes without a key, click or scroll. Drag her wherever you
-  like; she stays where you drop her.
+- **Nala comes when you are away.** She appears after 5 minutes without a key, click or
+  scroll anywhere on the Mac and leaves at the next one. Set `ALWAYS = true` at the top of
+  `mods/cat/main.js` to keep her there all the time. Drag her wherever you like; she stays
+  where you drop her.
 - **Three mods are frozen copies of Herdr's own** (`work-tabs`, `nala-agents`, `nala-pane`),
   made with Herdr 0.1.18. They do not receive Herdr's later updates.
 - `themes/sorbet.json` is a second, optional dark theme: near-black with pastels and a

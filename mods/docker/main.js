@@ -1,10 +1,11 @@
 // Docker containers in the sidebar, under Agents: every container on this machine (running or
-// not), with a button to stop a running one or start a stopped one. A file named DEMO in this
+// not), with a button to stop a running one or start a stopped one. Clicking a container opens
+// its logs in the side panel's Logs tab (the docker-logs mod reads what is shared here). A file named DEMO in this
 // folder swaps Docker for made-up containers that only change in memory.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, readTextFile, appHome, theme, layout, window, checking } from "herdr";
+import { exec, readTextFile, appHome, theme, layout, window, checking, run, shared, setShared } from "herdr";
 
 // The "working" mark: my calico's face jumping in place (the picture lives in the cat mod).
 const jumpingCat = (size, color) => div().relative().size(size).flex_none()
@@ -88,6 +89,7 @@ export default class Docker extends View {
       catch (e) { this.error = String(e?.message ?? e); this.containers = []; }
       this.loading = false;
       this.loaded = true;
+      this.share();
       cx.notify();
     });
   }
@@ -115,6 +117,18 @@ export default class Docker extends View {
       }
     });
     cx.notify();
+  }
+
+  // The Logs tab and the tab bar read the list from here.
+  share() {
+    const next = { demo: Boolean(this.demo), containers: this.containers.map(({ id, name, service, status, up }) => ({ id, name, service, status, up })) };
+    if (JSON.stringify(next) !== JSON.stringify(shared("docker") ?? null)) setShared("docker", next);
+  }
+
+  logs(c) {
+    setShared("docker.logs", c.id);
+    run("layout.select", { stack: "panel-body", child: "logs" });
+    run("layout.show", { id: "panel" });
   }
 
   dot(t, c) {
@@ -150,8 +164,10 @@ export default class Docker extends View {
       .rounded(8)
       .items_center()
       .gap(9)
+      .cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .tooltip(failed ?? `${c.name} · ${c.status}`)
+      .tooltip(failed ?? `${c.name} · ${c.status} · click for logs`)
+      .on_click(() => this.logs(c))
       .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.dot(t, c)))
       .child(h_flex().flex_1().min_w(0).gap(5).items_center()
         .child(div().min_w(0).truncate().text_color(c.up ? t.foreground : t.muted).child(label))
