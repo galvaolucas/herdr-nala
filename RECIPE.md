@@ -1,23 +1,43 @@
-# Workbench
+# Nala the cat
 
-Herdr's default window with two additions. A **Work** button in the tab bar opens a side
-panel listing your open GitHub pull requests, the pull requests waiting for your review and
-your open Linear issues. Click one to read it, read its diff, get a review guide with nits
-written by Claude, ask someone to review it, comment, request changes, approve, and merge or
-add it to the merge queue, without leaving the terminal window. The panel tells you when
-Copilot publishes a review on any listed pull request. In the sidebar, under Agents, a
-**Docker** section lists the containers on this machine with a button to stop or start each.
+Herdr's default window, dressed after Nala, a calico cat, with three additions. A **Work**
+button in the tab bar opens a side panel listing your open GitHub pull requests, the pull
+requests waiting for your review and your open Linear issues. Click one to read it, read its
+diff, get a review guide with nits written by Claude, ask someone to review it, update its
+branch, comment, request changes, approve, and merge or add it to the merge queue, without
+leaving the terminal window. The panel tells you when Copilot publishes a review on any listed
+pull request. In the sidebar, under Agents, a **Docker** section lists the containers on this
+machine with a button to stop or start each. And **Nala** herself: she sits in the bottom
+right corner swaying her tail, her face hops wherever an agent is working, and the whole
+window wears her colors: near-black, orange and cream.
 
-![Workbench](preview.png)
+![Nala the cat](preview.png)
 
 ![Docker section](preview-docker.png)
 
-The previews show demo data (see "Demo mode" below), not a real repository or machine. The
-first one predates the Reviewers card, the "Copy prompt" button on nits and "Copy link".
+![Nala and the working mark](preview-nala.png)
+
+The previews show demo data (see "Demo mode" below), not a real repository or machine.
 
 ## What you see
 
-Everything is Herdr's shipped `main` layout except three things.
+Everything is Herdr's shipped `main` layout except these.
+
+- **Colors**: the layout's own theme, `themes/nala-the-cat.json`. Terminal and cards
+  `#120e0b`, canvas `#0d0a08`, sidebar and bars `#090706`, surfaces `#1a1410`, raised and
+  hover `#2a2019`, selected rows `#3a2416`, borders `#3a2a1f`, text `#f6f2ea` (muted
+  `#c9bfb2`, dim `#8a7f78`), accent, cursor and solid buttons `#d88a3c` with `#120e0b` text.
+  Working `#e9c46a`, blocked `#e8837a`, done `#b9c27a`, idle `#7d6f66`. The 16 terminal
+  colors are warmed to match but stay distinct: red `#e8837a`, green `#b9c27a`, yellow
+  `#e9c46a`, blue `#a9b8c4`, magenta `#c98d88`, cyan `#b8a24a`.
+- **Nala** (bottom right corner, 112 by 96px, no card or border behind her): a calico sitting
+  upright, facing you. Head: black on your left, orange on your right, a black blaze down to
+  the nose, white muzzle, amber eyes, pink inside the ears. Body: orange with black and dark
+  brown patches, white chest and front paws. Tail: black with an orange band, standing up at
+  her right. Every shape has a 0.7px `#8a7f78` outline so the black parts show on the dark
+  ground.
+- **Working mark**: wherever Herdr shows a spinner for a working agent (the agents list, the
+  tab, the pane header) and in the Docker section, there is Nala's face, 16px, hopping.
 
 - **Tab bar** (42px, top): after the Files and Changes buttons there is a third, Work, with
   an inbox icon. Same size and colors as the other two: 26px high, 12px text, `selected`
@@ -91,7 +111,7 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
   ports in 11px `dim` (`:8080`) while it runs, and a 12px button: a square in `blocked` to
   stop a running container, a triangle in `done` to start a stopped one.
 - The dot is solid `done` when running, solid `blocked` when unhealthy, solid `working`
-  when paused, a spinner while restarting or while a start or stop is under way, and a
+  when paused, Nala's hopping face while restarting or while a start or stop is under way, and a
   hollow ring in `idle` when stopped. Stopped containers have their name in `muted`.
 - Without containers it says "No containers."; without Docker, "Docker is not running." or
   "Docker is not installed.".
@@ -146,7 +166,14 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
   runs the label becomes "Queued ✓", "Merged ✓" or "Auto-merge on ✓" in `ansi2`.
 - A failed action prints "<Label> failed: <message>" in red under the tabs; a failed comment
   prints "Not sent: <message>" above the review buttons and keeps the draft.
-- Agent statuses are untouched: this layout shows them exactly as `main` does.
+- Agent statuses are as in `main` (blocked: a "Needs you" badge; done: a solid dot; idle: a
+  ring) except working: Nala's face hops 5px up and down, about twice a second, in place of
+  the turning ring.
+- Nala's tail sways: the tip swings about 14px to the right and back every 1.8 seconds, the
+  base stays put, the rest bends in between. She can be dragged anywhere in the window and
+  stays where dropped. Clicks on her do not reach what is under her. With `ALWAYS = false` in
+  `mods/cat/main.js` she only comes after 5 minutes without a key, click or scroll anywhere
+  on the Mac, and leaves within 2 seconds of the next one.
 
 **Demo mode.** A file named `DEMO` in `mods/work/` replaces GitHub, Linear and Claude with
 the made-up data in `demo.js` (six pull requests in `northwind/orbit`, six `ORB-` issues, one
@@ -161,15 +188,29 @@ that in-memory copy.
 
 ## Built from
 
-- `layouts/workbench.json`: a clone of Herdr's `main`. Two differences: the `tabs` block uses the
-  mod `work-tabs`, and the `panel-body` stack has a third child `{ "id": "work", "type":
+- `layouts/nala-the-cat.json`: a clone of Herdr's `main`. The `tabs` block uses the mod
+  `work-tabs`, `agents` is `nala-agents`, the pane header is `nala-pane`, the root has
+  `"floating": [{ "id": "cat", "content": { "mod": "cat" }, "edge": "bottom", "align": "end" }]`,
+  and the `panel-body` stack has a third child `{ "id": "work", "type":
   "block", "content": { "mod": "work" } }`, active by default, in a 520px `panel` that is
   not hidden. And `sidebar-lists` has a third child after `agents`: `{ "id": "docker",
   "type": "block", "content": { "mod": "docker" }, "size": { "weight": 0.7 }, "min": 70 }`.
-- `themes/sorbet.json` (optional): a dark theme, near-black ground, off-white text, pastel
-  terminal colours and a lavender gray accent. Copy it to `themes/` in Herdr's config folder and
-  pick "sorbet" in the theme settings; the layout works with any theme.
-- `mods/work-tabs/`: a clone of Herdr's `tabs` mod (0.1.18). Two edits: `"work"` is appended
+- `themes/nala-the-cat.json`: named like the layout, so it is the layout's own theme.
+  `themes/sorbet.json` (optional) is another dark theme: near-black, off-white, pastels and a
+  lavender gray accent.
+- `mods/cat/` (`"place": "none"`): `main.js` plays three roles by `props().role`. The floating
+  copy ("watch") draws nothing; at start it opens the mod as a see-through overlay the size of
+  the window ("probe": `openOverlay({ kind: "window", frame: "none", width: 1, height: 1 })`),
+  which reads the window size from `on_size_change`, closes itself and opens Nala ("cat") as
+  a frameless overlay window with `key: "nala"` at the bottom right. Art: `nala-body.svg`
+  (48 unit viewBox, drawn 96px), `cat-face.svg` (24 units; her head at 48px and the working
+  mark at 16px), both shown with `image()` so they keep their colors. The tail is 30 or so
+  overlapping round `div`s, 9px, each with a 12px outline bead behind it, each with a native
+  `.loop("left", …)` whose reach grows with the square of its way up the tail.
+- `mods/nala-agents/` and `mods/nala-pane/`: clones of Herdr's `agents` and `pane` mods
+  (0.1.18). One edit each: the working spinner is `jumpingCat(16)`, a 16px box holding
+  `image("mods/cat/cat-face.svg")` with `.loop("top", { from: 2, to: -3, period: 520 })`.
+- `mods/work-tabs/`: a clone of Herdr's `tabs` mod (0.1.18). The same `jumpingCat` edit, and two more: `"work"` is appended
   to the list of enabled panels, and one more
   `panelButton("work", "Work", "mods/work/work.svg")` follows the Changes button.
 - `mods/work/` (`"place": "none"`):
@@ -182,12 +223,12 @@ that in-memory copy.
   - `work.svg`: the inbox icon, 24px viewBox, 1.5px stroke.
 - `mods/docker/` (`"place": "none"`): `main.js`, one `View` holding the container list, a
   map of containers with a command under way and a map of failures; `play.svg` and
-  `stop.svg`, 24px viewBox, 2px stroke. It uses `mods/workspace-chrome/spinner.svg` and
-  `chevron-right.svg`, and reads the sidebar's width from `layout()` as `agents` does.
-- Shipped mods used as they are: `spaces`, `agents`, `workspace-chrome`, `pane`, `files`,
-  `changes`, `workspace-status`, `new-menu`.
+  `stop.svg`, 24px viewBox, 2px stroke. It uses `mods/cat/cat-face.svg` (the same hopping
+  face while a start or stop runs) and `mods/workspace-chrome/chevron-right.svg`, and reads the sidebar's width from `layout()` as `agents` does.
+- Shipped mods used as they are: `spaces`, `workspace-chrome`, `files`, `changes`,
+  `workspace-status`, `new-menu`.
 - `herdr` functions: `exec`, `readTextFile`, `home`, `appHome`, `theme`, `settings`,
-  `window`, `layout`, `checking`, `notify`. From `gpui-base`: `v_flex`, `h_flex`,
+  `window`, `layout`, `checking`, `notify`, `props`, `openOverlay`, `closeOverlay`. From `gpui-base`: `v_flex`, `h_flex`,
   `Scrollbar`, `TextView.markdown`, `TextareaState`, `Textarea`, `InputState`, `Input`.
   Built-ins: `fetch`, `localStorage`, `cx.write_to_clipboard`, `cx.timer`.
 - `localStorage` of `work`: `guide:<url>` (the saved guide) and `copilot-seen` (pull request
@@ -247,8 +288,18 @@ that in-memory copy.
 - Comments are on the whole pull request. There are no comments on a diff line, and inline
   review comments from others are not listed.
 - Saved guides are never pruned.
-- `work-tabs` is a frozen copy of Herdr's tab bar: it does not get later tab bar updates.
-  Rebuild it from the current `tabs` mod if the two drift.
+- `work-tabs`, `nala-agents` and `nala-pane` are frozen copies of Herdr's mods: they do not
+  get later updates. Rebuild them from the current `tabs`, `agents` and `pane` if they drift.
+- A floating block always gets Herdr's card (background, border, shadow) and a mod cannot
+  read the window size, which is why Nala is an overlay window placed by a probe. She is
+  opened again on every start and every save of the mod; `key` makes the new one replace
+  the old. A layout switch closes her.
+- Only `opacity`, `width`, `height`, `left` and `top` can be animated natively: no rotation.
+  A tail drawn as one picture can only slide; the string of beads is what lets it bend.
+  Fading between two drawn poses shows both half-transparent in between and looks bad.
+- `image()` loads a picture a moment after the first frame: a capture taken at once is empty.
+- The idle mode (`ALWAYS = false`) reads macOS's `HIDIdleTime` with `ioreg`: it is the whole
+  Mac's idle time, not Herdr's, and on other systems she never comes.
 - `exec` has no stdin, which is why the guide is a shell script that pipes into `claude`.
 - A scroll area needs a definite height: the lists sit in an `absolute().inset_0()` child of
   a `relative().flex_1().min_h(0)` box, as the shipped Changes mod does.
@@ -262,9 +313,12 @@ that in-memory copy.
 
 ## Done when
 
-- `herdr-app check mods/work`, `herdr-app check mods/work-tabs` and
-  `herdr-app check mods/docker` pass, and
+- `herdr-app check` passes for `mods/work`, `mods/work-tabs`, `mods/docker`, `mods/cat`,
+  `mods/nala-agents` and `mods/nala-pane`, and
   `herdr-app status` lists no errors after switching to the layout.
+- Nala sits in the bottom right corner with no card behind her and her tail sways;
+  `herdr-app status` lists one overlay, `cat`. A working agent shows her hopping face in the
+  agents list, its tab and its pane header. The focused pane's border is orange.
 - The tab bar shows Files, Changes, Work; clicking Work opens and closes the panel.
 - With a `DEMO` file: the list shows 3 + 3 + 6 rows and the "demo data" badge; `#485` opens
   with Approve and "Add to queue" in the header; the Guide tab shows three sections with

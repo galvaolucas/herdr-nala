@@ -2,9 +2,13 @@
 // not), with a button to stop a running one or start a stopped one. A file named DEMO in this
 // folder swaps Docker for made-up containers that only change in memory.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, readTextFile, appHome, theme, layout, window, checking } from "herdr";
+
+// The "working" mark: my calico's face jumping in place (the picture lives in the cat mod).
+const jumpingCat = (size, color) => div().relative().size(size).flex_none()
+  .child(image("mods/cat/cat-face.svg").absolute().left(0).w(size).h(size).loop("top", { from: 2, to: -3, period: 520 }));
 
 const POLL_MS = 5000;
 const FORMAT = ["ID", "Names", "State", "Status", 'Label "com.docker.compose.project"', 'Label "com.docker.compose.service"', "Ports"]
@@ -114,7 +118,7 @@ export default class Docker extends View {
   }
 
   dot(t, c) {
-    if (this.busy.has(c.id) || c.state === "restarting") return svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900);
+    if (this.busy.has(c.id) || c.state === "restarting") return jumpingCat(16, t.working);
     if (c.status.includes("(unhealthy)")) return div().size(7).mx(2).flex_none().rounded(4).bg(t.blocked);
     if (c.state === "paused") return div().size(7).mx(2).flex_none().rounded(4).bg(t.working);
     if (c.up) return div().size(7).mx(2).flex_none().rounded(4).bg(t.done);
