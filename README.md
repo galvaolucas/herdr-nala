@@ -44,6 +44,19 @@ Check first that you have no mods of your own named `work`, `work-tabs`, `docker
 `cat`, `nala-agents` or `nala-pane`: `cp` would overwrite them. `ctrl-shift-l` switches back to your
 previous layout, and deleting the copied files removes this one.
 
+## The glass version
+
+The repository also has a second layout, `nala-glass`: the same window as frosted glass. The
+window blurs whatever is behind it, and the sidebar, tab bar, terminal, side panel and status
+bar float as separate rounded, translucent pieces with a thin light rim.
+
+```sh
+herdr-app do layout.switch '{"name":"nala-glass"}'
+```
+
+It uses the same mods, so everything above works the same. The blur needs macOS, Windows or
+a Wayland compositor that supports it; elsewhere the see-through parts are plain.
+
 ## What it needs
 
 | For | You need |

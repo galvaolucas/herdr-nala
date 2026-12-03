@@ -1,0 +1,268 @@
+{
+  "id": "root",
+  "cloned_from": {
+    "name": "main",
+    "version": "0.1.18"
+  },
+  "type": "row",
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "children": [
+        {
+          "id": "brand",
+          "type": "block",
+          "content": {
+            "mod": "workspace-chrome"
+          },
+          "size": {
+            "px": 46
+          },
+          "window_drag": true
+        },
+        {
+          "id": "sidebar-lists",
+          "type": "column",
+          "children": [
+            {
+              "id": "spaces",
+              "type": "block",
+              "content": {
+                "mod": "spaces"
+              },
+              "size": {
+                "weight": 1
+              },
+              "min": 90
+            },
+            {
+              "id": "agents",
+              "type": "block",
+              "content": {
+                "mod": "nala-agents"
+              },
+              "size": {
+                "weight": 1
+              },
+              "min": 90
+            },
+            {
+              "id": "docker",
+              "type": "block",
+              "content": {
+                "mod": "docker"
+              },
+              "size": {
+                "weight": 0.7
+              },
+              "min": 70
+            }
+          ]
+        },
+        {
+          "id": "sidebar-footer",
+          "type": "block",
+          "content": {
+            "mod": "workspace-chrome",
+            "props": {
+              "footer": true
+            }
+          },
+          "size": {
+            "px": 69
+          }
+        }
+      ],
+      "size": {
+        "px": 268
+      },
+      "min": 44,
+      "max": 480,
+      "background": "#2a201940",
+      "resizable": false,
+      "radius": 20,
+      "border": {
+        "width": 1,
+        "color": "#ffffff2e"
+      },
+      "shadow": "lg"
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "content": {
+            "mod": "work-tabs"
+          },
+          "size": {
+            "px": 42
+          },
+          "window_drag": true,
+          "background": "#2a201940",
+          "radius": 21,
+          "border": {
+            "width": 1,
+            "color": "#ffffff2e"
+          },
+          "shadow": "md"
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "children": [
+            {
+              "id": "main",
+              "type": "block",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "header": {
+                    "content": {
+                      "mod": "nala-pane"
+                    },
+                    "reveal": "always",
+                    "height": 30,
+                    "position": "top"
+                  },
+                  "background": "background",
+                  "border": {
+                    "width": 1,
+                    "color": "#ffffff2e"
+                  },
+                  "focus": {
+                    "width": 1,
+                    "color": "#ffffff70"
+                  },
+                  "radius": 18,
+                  "gap": 8,
+                  "lone": true
+                }
+              }
+            },
+            {
+              "id": "panel",
+              "type": "column",
+              "children": [
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "children": [
+                    {
+                      "id": "files",
+                      "type": "block",
+                      "content": {
+                        "mod": "files"
+                      }
+                    },
+                    {
+                      "id": "changes",
+                      "type": "block",
+                      "content": {
+                        "mod": "changes"
+                      }
+                    },
+                    {
+                      "id": "work",
+                      "type": "block",
+                      "content": {
+                        "mod": "work"
+                      }
+                    },
+                    {
+                      "id": "logs",
+                      "type": "block",
+                      "content": {
+                        "mod": "docker-logs"
+                      }
+                    }
+                  ],
+                  "active": "work"
+                }
+              ],
+              "size": {
+                "px": 520
+              },
+              "min": 280,
+              "max": 900,
+              "hidden": false,
+              "background": "#2a201940",
+              "radius": 20,
+              "border": {
+                "width": 1,
+                "color": "#ffffff2e"
+              },
+              "shadow": "lg"
+            }
+          ],
+          "padding": 0,
+          "gap": 8
+        },
+        {
+          "id": "status",
+          "type": "block",
+          "content": {
+            "mod": "workspace-status"
+          },
+          "size": {
+            "px": 28
+          },
+          "background": "#2a201940",
+          "radius": 14,
+          "border": {
+            "width": 1,
+            "color": "#ffffff2e"
+          }
+        }
+      ],
+      "resizable": false,
+      "gap": 8
+    }
+  ],
+  "background": "canvas",
+  "terminal_padding": [
+    14,
+    12
+  ],
+  "divider": {
+    "width": 0,
+    "color": "#00000000"
+  },
+  "titlebar": "none",
+  "traffic_lights": [
+    12,
+    16
+  ],
+  "floating": [
+    {
+      "id": "cat",
+      "content": {
+        "mod": "cat"
+      },
+      "edge": "bottom",
+      "align": "end"
+    }
+  ],
+  "window_blur": true,
+  "padding": 8,
+  "gap": 8,
+  "terminal_opacity": 0.55,
+  "colors": {
+    "canvas": "#00000000",
+    "background": "#120e0b99",
+    "chrome": "#00000000",
+    "surface": "#ffffff10",
+    "popover": "#1f1813ea",
+    "raised": "#ffffff1c",
+    "hover": "#ffffff24",
+    "selected": "#d88a3c40",
+    "border": "#ffffff26",
+    "input": "#ffffff45",
+    "muted": "#e4dacd",
+    "dim": "#b3a79c"
+  },
+  "theme": "nala-glass"
+}
