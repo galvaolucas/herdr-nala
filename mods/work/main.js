@@ -1,6 +1,6 @@
 // Work panel: my open PRs, PRs waiting for my review, and my open Linear issues.
 // Clicking a row shows its description, status and comments inside the panel.
-// A PR also has a Guide tab (reading order and nits, written by Claude through guide.sh),
+// A PR also has a Guide tab (reading order) and a Nits tab, both written by Claude through guide.sh,
 // a Files changed tab, and a box to comment; PRs waiting for my review can also be
 // approved or sent back with Request changes, and open PRs can be merged or queued.
 // On my own PRs the Overview lists the reviewers and can request a review from someone.
@@ -16,6 +16,8 @@ import { ago, bodySections, checksSummary, parseDiff } from "./util.js";
 import { createDemo } from "./demo.js";
 
 const REFRESH_MS = 300000;
+const APPROVED_BG = "#d0fcb3"; // pale green: the number badge of an approved PR in the lists
+const QUEUED_BG = "#6564db"; // violet blue: the badge of a PR in the merge queue (wins over approved)
 const REVIEW_POLL_MS = 60000; // how often to look for a new Copilot review
 const COPILOT = "copilot-pull-request-reviewer";
 // localStorage: { [PR url]: time of the last Copilot review I have looked at, "" for none }
@@ -26,12 +28,12 @@ const MAX_DIFF_ROWS = 600; // per file; the rest is left to the browser
 const GUIDE_OPEN_ROWS = 200; // in the Guide, longer diffs start collapsed
 const LINEAR_KEY_FILE = () => `${home()}/.config/herdr-work/linear-api-key`;
 // Its presence turns demo mode on. It may hold JSON naming the view to start on,
-// e.g. {"open": "review:0", "tab": "guide"} (section id : row, then overview | guide | files;
+// e.g. {"open": "review:0", "tab": "guide"} (section id : row, then overview | guide | nits | files;
 // with "files", "expand": true opens every diff).
 const DEMO_FILE = () => `${appHome()}/mods/work/DEMO`;
 const PR_LIST_FIELDS = "repository,number,title,updatedAt,url,isDraft";
 const GUIDE_SCRIPT = () => `${appHome()}/mods/work/guide.sh`;
-const PR_DETAIL_FIELDS = "title,body,state,isDraft,author,headRefName,baseRefName,headRefOid,additions,deletions,mergeStateStatus,autoMergeRequest,"
+const PR_DETAIL_FIELDS = "title,body,state,isDraft,author,headRefName,baseRefName,headRefOid,additions,deletions,mergeStateStatus,mergeable,autoMergeRequest,"
   + "changedFiles,reviewDecision,statusCheckRollup,comments,reviews,reviewRequests,latestReviews";
 const REVIEWERS_QUERY = `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) { assignableUsers(first: 100) { nodes { login name } } } }`;
@@ -71,10 +73,18 @@ async function linear(query, variables) {
   return data.data;
 }
 
-async function searchPrs(filter, reviewable = false) {
-  const prs = await gh(["search", "prs", filter, "--state=open", "--limit", "30", "--json", PR_LIST_FIELDS]);
-  return prs.map((pr) => ({
+// `exclude`: search qualifiers for what to leave out, such as "-author:@me".
+async function searchPrs(filter, reviewable = false, exclude = []) {
+  const prs = await gh(["search", "prs", filter, "--state=open", "--limit", "30", "--json", PR_LIST_FIELDS, ...(exclude.length ? ["--", ...exclude] : [])]);
+  // The search returns neither the review decision nor the merge queue: one more call for both.
+  let more = {};
+  if (prs.length) {
+    const fields = prs.map((pr, i) => `p${i}: resource(url: ${JSON.stringify(pr.url)}) { ... on PullRequest { reviewDecision isInMergeQueue } }`);
+    try { more = (await gh(["api", "graphql", "-f", `query=query { ${fields.join(" ")} }`])).data ?? {}; } catch { /* plain badges */ }
+  }
+  return prs.map((pr, i) => ({
     kind: "pr", reviewable, key: pr.url, url: pr.url, tag: `#${pr.number}`, title: pr.title,
+    approved: more[`p${i}`]?.reviewDecision === "APPROVED", queued: Boolean(more[`p${i}`]?.isInMergeQueue),
     note: pr.isDraft ? "draft" : pr.repository?.name ?? "", when: ago(pr.updatedAt),
   }));
 }
@@ -180,6 +190,7 @@ async function prDetail(item) {
       pr.isDraft ? "Draft" : pr.state[0] + pr.state.slice(1).toLowerCase(),
       merge?.inQueue ? "In merge queue" : merge?.auto ? "Auto-merge on" : null,
       review[pr.reviewDecision],
+      pr.state === "OPEN" && pr.mergeable === "CONFLICTING" ? "Merge conflicts" : null,
       checksSummary(pr.statusCheckRollup),
       `+${pr.additions} −${pr.deletions} in ${pr.changedFiles} files`,
       `${pr.headRefName} → ${pr.baseRefName}`,
@@ -243,7 +254,7 @@ const unfuse = (text) => text.replace(/([=!<>|&:+*\/.~#^?-])(?=[=!<>|&:+*\/.~#^?
 // waiting. Anything it does not recognize stays muted.
 function factTone(fact, t) {
   if (/^(Open|Approved|Done|Completed)$|checks passed$/.test(fact)) return t.ansi2;
-  if (/^(Closed|Changes requested|Urgent|Canceled)$|checks failing$/.test(fact)) return t.ansi1;
+  if (/^(Closed|Changes requested|Merge conflicts|Urgent|Canceled)$|checks failing$/.test(fact)) return t.ansi1;
   if (/^(Review required|High|In Review)$|checks running$/.test(fact)) return t.ansi3;
   if (/^(In merge queue|Auto-merge on|In Progress)$/.test(fact)) return t.ansi4;
   if (fact === "Merged") return t.ansi5;
@@ -256,6 +267,8 @@ export default class Work extends View {
     this.sections = [
       { id: "mine", title: "My open PRs", load: () => this.api.searchPrs("--author=@me") },
       { id: "review", title: "Waiting for my review", load: () => this.api.searchPrs("--review-requested=@me", true) },
+      // A review answers the request, so GitHub drops the PR from the list above: keep it here until it closes.
+      { id: "reviewed", title: "Reviewed by me, still open", load: () => this.api.searchPrs("--reviewed-by=@me", true, ["-author:@me", "-review-requested:@me"]) },
       { id: "linear", title: "My Linear issues", load: () => this.api.linearIssues() },
     ].map((section) => ({ ...section, rows: [], error: null, loaded: false }));
     this.loading = false;
@@ -357,7 +370,7 @@ export default class Work extends View {
     const item = this.sections.find((s) => s.id === section)?.rows[Number(index) || 0];
     if (!item) return;
     this.show(item, cx);
-    if (start.tab === "guide") this.showGuide(cx);
+    if (start.tab === "guide" || start.tab === "nits") this.showGuide(cx, false, start.tab);
     else if (start.tab === "files") {
       this.showFiles(cx);
       if (start.expand) this.expandOnLoad = true; // open every file once the diff arrives
@@ -428,9 +441,10 @@ export default class Work extends View {
     }
   }
 
-  showGuide(cx, regenerate = false) {
+  // The Guide and Nits tabs show two halves of the same guide.
+  showGuide(cx, regenerate = false, tab = "guide") {
     const open = this.open;
-    open.tab = "guide";
+    open.tab = tab;
     this.loadFiles(cx);
     if ((!open.guide || regenerate) && !open.guideLoading) {
       open.guideLoading = true; open.guideError = null;
@@ -594,10 +608,10 @@ export default class Work extends View {
         ]));
   }
 
-  guideBody(t) {
+  guideBody(t, nitsOnly = false) {
     const open = this.open, guide = open.guide, key = open.item.key;
     const prose = (id, text) => TextView.markdown(`work-guide-${key}-${id}`, text).selectable(true);
-    const regenerate = this.button("work-guide-regenerate", "Regenerate", t, (_e, cx) => this.showGuide(cx, true));
+    const regenerate = this.button("work-guide-regenerate", "Regenerate", t, (_e, cx) => this.showGuide(cx, true, open.tab));
     if (open.guideLoading) return [div().flex_none().text_color(t.dim).child("Claude is reading the diff… this takes 10 to 60 seconds")];
     if (open.guideError) return [div().flex_none().text_color(t.ansi1).child(open.guideError), h_flex().flex_none().child(regenerate)];
     if (!guide) return [div().flex_none().text_color(t.dim).child("No guide yet")];
@@ -606,11 +620,13 @@ export default class Work extends View {
       .text_color(t.accent).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.jumpToFile(path, cx)).child(path.split("/").pop());
     const heading = (text) => div().flex_none().pt(4).text_size(11).font_semibold().text_color(t.muted).child(text);
+    const top = h_flex().flex_none().items_center().gap(8)
+      .child(div().flex_1().min_w(0).text_size(11).text_color(stale ? t.blocked : t.dim)
+        .child(stale ? `The PR has new commits since ${nitsOnly ? "these nits were" : "this guide was"} written` : "Written by Claude from the diff"))
+      .child(regenerate);
+    if (nitsOnly) return [top, ...(guide.nits.length ? [] : [div().flex_none().text_color(t.dim).child("No nits")]), ...this.nitCards(t, prose)];
     return [
-      h_flex().flex_none().items_center().gap(8)
-        .child(div().flex_1().min_w(0).text_size(11).text_color(stale ? t.blocked : t.dim)
-          .child(stale ? "The PR has new commits since this guide was written" : "Written by Claude from the diff"))
-        .child(regenerate),
+      top,
       div().flex_none().w_full().child(prose("summary", guide.summary)),
       heading("Review in this order"),
       ...guide.sections.map((section, i) => v_flex().flex_none().w_full().gap(6).p(10).rounded(8).bg(t.surface)
@@ -626,8 +642,12 @@ export default class Work extends View {
         }))
         .when(!open.files, (el) => el.child(div().text_size(11).text_color(open.filesError ? t.ansi1 : t.dim)
           .child(open.filesError ? `Could not load the diff: ${open.filesError}` : "Loading code…")))),
-      heading(guide.nits.length ? `Nits ${guide.nits.length}` : "No nits"),
-      ...guide.nits.map((nit, i) => v_flex().flex_none().w_full().gap(6).p(10).rounded(8).border_1().border_color(t.border)
+    ];
+  }
+
+  nitCards(t, prose) {
+    const open = this.open;
+    return open.guide.nits.map((nit, i) => v_flex().flex_none().w_full().gap(6).p(10).rounded(8).border_1().border_color(t.border)
         .child(h_flex().gap(8).items_center()
           .child(div().id(`work-nit-file-${i}`).flex_1().min_w(0).truncate().text_size(11).text_color(t.accent).cursor_pointer()
             .on_click((_e, cx) => this.jumpToFile(nit.path, cx)).child(`${nit.path.split("/").pop()}:${nit.line}`))
@@ -639,8 +659,7 @@ export default class Work extends View {
             this.review.set_value(`${draft ? draft + "\n" : ""}- nit, \`${nit.path}:${nit.line}\`: ${nit.comment}\n`);
             open.send = null; cx.notify();
           })))
-        .child(prose(`nit-${i}`, nit.comment))),
-    ];
+        .child(prose(`nit-${i}`, nit.comment)));
   }
 
   // Header actions take two clicks: the first arms the button, the second does it.
@@ -770,6 +789,7 @@ export default class Work extends View {
     return h_flex().h(36).flex_none().px(8).gap(4).items_center().border_b(1).border_color(t.border)
       .child(tab("overview", "Overview", (_e, cx) => { open.tab = "overview"; cx.notify(); }))
       .child(tab("guide", "Guide", (_e, cx) => this.showGuide(cx)))
+      .child(tab("nits", open.guide && !open.guideLoading ? `Nits ${open.guide.nits.length}` : "Nits", (_e, cx) => this.showGuide(cx, false, "nits")))
       .child(tab("files", open.files ? `Files changed ${open.files.length}` : "Files changed", (_e, cx) => this.showFiles(cx)));
   }
 
@@ -804,7 +824,11 @@ export default class Work extends View {
     return h_flex().id(`work-${section.id}-${item.key}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7)
       .cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.show(item, cx))
-      .child(div().flex_none().text_size(11).text_color(t.accent).child(item.tag))
+      .child(div().flex_none().px(4).py(1).rounded(4).text_size(11)
+        .when(Boolean(item.queued), (el) => el.bg(QUEUED_BG).text_color("#f6f2ea").font_medium())
+        .when(!item.queued && Boolean(item.approved), (el) => el.bg(APPROVED_BG).text_color("#17120f").font_medium())
+        .when(!item.queued && !item.approved, (el) => el.text_color(t.accent))
+        .child(item.tag))
       .child(div().flex_1().min_w(0).truncate().child(item.title))
       .when(this.fresh.has(item.url), (el) => el.child(div().flex_none().px(5).py(1).rounded(4).border_1()
         .border_color(t.accent).text_size(10).text_color(t.accent).child("Copilot reviewed")))
@@ -869,6 +893,7 @@ export default class Work extends View {
           .child(div().flex_none().text_size(15).font_semibold().child(detail?.title ?? item.title))
           .when(tab === "files", (el) => el.children(this.filesBody(t)))
           .when(tab === "guide", (el) => el.children(this.guideBody(t)))
+          .when(tab === "nits", (el) => el.children(this.guideBody(t, true)))
           .when(tab === "overview" && Boolean(error), (el) => el.child(div().flex_none().text_color(t.ansi1).child(error ?? "")))
           .when(tab === "overview" && !detail && !error, (el) => el.child(div().flex_none().text_color(t.dim).child("Loading…")))
           .when(tab === "overview" && Boolean(detail), (el) => el

@@ -194,12 +194,13 @@ export function createDemo() {
 
   const prRow = (pr, reviewable) => ({
     kind: "pr", reviewable, key: `${REPO}/pull/${pr.number}`, url: `${REPO}/pull/${pr.number}`, tag: `#${pr.number}`,
-    title: pr.title, note: pr.draft ? "draft" : "orbit", when: ago(minutesAgo(pr.minutes)),
+    approved: pr.mine ? !pr.draft && !state(pr).asked.includes("priya-n") : state(pr).approved, title: pr.title, note: pr.draft ? "draft" : "orbit", when: ago(minutesAgo(pr.minutes)),
   });
 
   return {
     demo: true,
-    async searchPrs(_filter, reviewable = false) {
+    async searchPrs(filter, reviewable = false) {
+      if (filter.includes("reviewed-by")) return [];
       return PRS.filter((pr) => Boolean(pr.mine) !== reviewable && !state(pr).queued).map((pr) => prRow(pr, reviewable));
     },
     async linearIssues() {

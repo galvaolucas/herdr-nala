@@ -4,7 +4,8 @@ A layout for the [Herdr](https://herdr.dev) desktop app, dressed after Nala, a c
 It is Herdr's default window plus:
 
 - **A Work panel** with your open GitHub pull requests, the ones waiting for your review and
-  your open Linear issues. Read a pull request, its diff and a review guide with nits written
+  your open Linear issues. Approved pull requests and those in the merge queue
+  are marked in the list. Read a pull request, its diff and a review guide with nits written
   by Claude; request a reviewer, update the branch, comment, request changes, approve, merge
   or queue it, without leaving the terminal window.
 - **Copilot review alerts**: a notification and a mark on the row when Copilot publishes a

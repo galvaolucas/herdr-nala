@@ -54,8 +54,11 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
 
 - Header, 42px: "Work" in semibold, a "demo data" badge in demo mode, the time of the last
   load ("Updated 15:14" or "Refreshing…") and a Refresh button.
-- Three sections, each with an 11px `muted` title and a count: "My open PRs", "Waiting for my
-  review", "My Linear issues".
+- Four sections, each with an 11px `muted` title and a count: "My open PRs", "Waiting for my
+  review", "Reviewed by me, still open" (open pull requests you reviewed that are not yours
+  and are not waiting for you again) and "My Linear issues".
+- A pull request's number sits on a 4px rounded badge when it is approved (`#d0fcb3`, dark
+  text) or in the merge queue (`#6564db`, cream text; the queue wins over approved).
 - One 28px row per item: the number or identifier in `accent` (`#485`, `ORB-214`), the title
   (truncated), a note in `muted` (repository name or "draft" for a PR, workflow state for an
   issue) and how long ago it changed (`12m`, `3h`, `2d`) in `dim`.
@@ -75,9 +78,10 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
 - **Overview**: a stack of `surface` cards (8px radius, 1px `border`), each headed by a 6px
   dot and an 11px label in the card's color. **Status** holds 11px tinted chips (the color as
   text on a 11% wash of itself): state, "In merge queue" or "Auto-merge on", review decision,
+  "Merge conflicts" when GitHub cannot merge it,
   checks summary such as "14 checks passed", `+59 −2 in 3 files`, `branch → base`,
   "4 commits behind main" when it is, `by author`; for an issue: state, priority, project, labels, assignee. Good news is `ansi2`
-  (Open, Approved, checks passed), bad `ansi1` (Closed, Changes requested, checks failing),
+  (Open, Approved, checks passed), bad `ansi1` (Closed, Changes requested, Merge conflicts, checks failing),
   waiting `ansi3` (Review required, checks running), queued `ansi4`, Merged `ansi5`, the branch
   `ansi6`, anything else `muted`; the diff chip shows `+N` in `ansi2` and `−N` in `ansi1`.
   **Reviewers** (pull requests) holds one chip per reviewer, `login · state`, colored by what
@@ -92,8 +96,11 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
   color "The PR has new commits since this guide was written") with a Regenerate button; a
   summary paragraph; "Review in this order" with numbered `surface` cards, each holding a
   title, why the part exists, a bold "Look for:" paragraph, and the diff of every file in
-  that section; then "Nits N" with one bordered card per nit: `file:line` in `accent`, a
-  "Copy prompt" button, an "Add to review" button and the comment.
+  that section.
+- **Nits** ("Nits N" once the guide is there): the same first line and Regenerate button,
+  then one bordered card per nit: `file:line` in `accent`, a "Copy prompt" button, an
+  "Add to review" button and the comment; "No nits" when there are none. Guide and Nits are
+  two halves of one guide: opening either writes it, Regenerate on either renews both.
 - **Files changed**: "N files changed" with Expand all / Collapse all, then one bordered
   block per file: a 30px header (triangle, folder in `dim`, file name, `+N` in `ansi2`,
   `−N` in `ansi1`) and, when open, the diff in the terminal font two sizes smaller: hunk
@@ -199,8 +206,8 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
 the made-up data in `demo.js` (six pull requests in `northwind/orbit`, six `ORB-` issues, one
 sample diff and guide shared by every pull request). Approving, commenting, requesting
 changes and queueing change only that in-memory copy. The file may hold JSON naming the view
-to start on, for example `{"open": "review:0", "tab": "guide"}` (section `mine`, `review` or
-`linear`, a row number, then `overview`, `guide` or `files`; with `files`, `"expand": true`
+to start on, for example `{"open": "review:0", "tab": "guide"}` (section `mine`, `review`, `reviewed` or
+`linear`, a row number, then `overview`, `guide`, `nits` or `files`; with `files`, `"expand": true`
 opens every diff). Delete the file to go live. In demo mode the reviewer picker offers four
 made-up people and Copilot never reviews. A `DEMO` file in `mods/docker/` does the same for
 the Docker section: six made-up `orbit` containers, four running, whose buttons only change
@@ -278,6 +285,9 @@ that in-memory copy, and whose logs are 41 made-up lines.
   requests no longer listed are dropped).
 - Programs it runs (all through `exec`, as the person):
   - `gh search prs --author=@me | --review-requested=@me --state=open --limit 30 --json …`
+    and `gh search prs --reviewed-by=@me … -- -author:@me -review-requested:@me`; after
+    each, one `gh api graphql` call with an aliased `resource(url:)` per pull request
+    reading `reviewDecision` and `isInMergeQueue` (the search returns neither)
   - `gh pr view <url> --json …`, `gh pr diff <url>`
   - `gh api graphql` for the merge queue of the base branch, the default merge method and
     whether the pull request is queued
@@ -384,15 +394,15 @@ that in-memory copy, and whose logs are 41 made-up lines.
 - The tab bar shows Files, Changes, Work; clicking Work opens and closes the panel. With a
   container running it also shows Logs; clicking a container in the sidebar opens the panel
   on that container's last lines, and new lines appear within 2 seconds.
-- With a `DEMO` file: the list shows 3 + 3 + 6 rows and the "demo data" badge; `#485` opens
+- With a `DEMO` file: the list shows 3 + 3 + 0 + 6 rows (two of your own on a green badge) and the "demo data" badge; `#485` opens
   with Approve and "Add to queue" in the header; the Guide tab shows three sections with
-  their code and three nits; Files changed shows `cache.ts +27 −0`, `service.ts +10 −2`,
+  their code and the Nits tab three nits; Files changed shows `cache.ts +27 −0`, `service.ts +10 −2`,
   `cache.test.ts +22 −0`; Approve then "Add to queue" adds the "Approved" and
   "In merge queue" chips and removes `#485` from the list on the next load.
 - Still with it: opening `#482` (your own) shows "+ Add reviewer" in the Reviewers card;
   typing a few letters narrows the four people and a click adds a "requested" chip. On a
   nit, "Copy prompt" turns into "Prompt copied ✓" and the clipboard holds the prompt.
-- Without it: the three sections fill from `gh` and Linear, and opening a real pull request
+- Without it: the four sections fill from `gh` and Linear, and opening a real pull request
   shows its description, diff and a generated guide. After Copilot reviews a listed pull
   request, within a minute its row shows "Copilot reviewed" and a notification appears.
 - With a `DEMO` file in `mods/docker`: the sidebar shows "Docker 4 of 6 running" with six
