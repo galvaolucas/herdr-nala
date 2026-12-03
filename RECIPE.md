@@ -217,16 +217,19 @@ that in-memory copy, and whose logs are 41 made-up lines.
   "type": "block", "content": { "mod": "docker" }, "size": { "weight": 0.7 }, "min": 70 }`.
   The `panel-body` stack has a fourth child, `{ "id": "logs", "type": "block", "content":
   { "mod": "docker-logs" } }`.
-- `layouts/nala-glass.json` (optional): the same tree as frosted glass. Root: `"window_blur":
-  true`, `"theme": "nala-glass"`, `"padding": 8`, `"gap": 8`, a 0px divider,
-  `"terminal_opacity": 0.55`, and `colors` overriding the theme with alpha: `canvas` and
-  `chrome` `#00000000`, `background` `#120e0b99`, `surface` `#ffffff10`, `popover`
-  `#1f1813ea`, `raised` `#ffffff1c`, `hover` `#ffffff24`, `selected` `#d88a3c40`, `border`
-  `#ffffff26`, `input` `#ffffff45`, `muted` `#e4dacd`, `dim` `#b3a79c`. The `sidebar`,
-  `tabs`, `panel` and `status` nodes each get `"background": "#2a201940"`, a border
-  `{ "width": 1, "color": "#ffffff2e" }`, a radius (20, 21, 20, 14) and a shadow (`lg`, `md`,
-  `lg`, none); `work` has `"gap": 8` and `work-body` no padding; the pane frame has radius
-  18, the same rim and `"focus": { "width": 1, "color": "#ffffff70" }`.
+- `layouts/nala-glass.json` (optional): the same tree as frosted glass, every piece floating
+  on the blurred desktop with one dark brown glass. Root: `"window_blur": true`,
+  `"theme": "nala-glass"`, `"padding": 12`, `"gap": 12`, a 0px divider,
+  `"terminal_opacity": 0` (the terminal paints no background of its own), and `colors`
+  overriding the theme with alpha: `canvas` `#0000004d` (the desktop, dimmed), `background`
+  and `chrome` `#00000000` (the cards the mods draw are see-through), `surface` `#ffffff10`,
+  `popover` `#1f1813ea`, `raised` `#ffffff1c`, `hover` `#ffffff24`, `selected` `#d88a3c40`,
+  `border` `#ffffff14`, `input` `#ffffff45`, `muted` `#e4dacd`, `dim` `#b3a79c`. The
+  `sidebar`, `tabs`, `panel` and `status` nodes each get `"background": "#2b1f17a6"`, a
+  border `{ "width": 1, "color": "#ffffff3d" }`, a radius (20, 21, 20, 14) and a shadow (`lg`,
+  `lg`, `lg`, `md`); `work` and `work-body` have `"gap": 12` and `work-body` no padding; the
+  pane frame has the same background and rim, radius 18, gap 12, shadow `lg` and
+  `"focus": { "width": 1, "color": "#ffffff70" }`.
   `themes/nala-glass.json` is a copy of the layout's theme under the glass layout's name.
 - `themes/nala-the-cat.json`: named like the layout, so it is the layout's own theme.
   `themes/sorbet.json` (optional) is another dark theme: near-black, off-white, pastels and a
@@ -362,6 +365,10 @@ that in-memory copy, and whose logs are 41 made-up lines.
   pick it up by itself: `nala-glass` names its theme in the root and ships its own copy.
   Without it the glass layout fell back to the default theme (blue accent).
 - Theme files take `#rrggbb` only; colors with alpha go in the layout's `colors`.
+- In the glass layout the side panel's mods draw their own card (`background` fill, 10px
+  corners) inside the 20px rounded node: with a visible `background` the two corners
+  disagree. A transparent `background` and a faint `border` leave only the node's shape.
+  The terminal paints the theme's `background` whatever its alpha, hence `terminal_opacity` 0.
 - `herdr-app shot` captures the app without the desktop behind it, so the blur cannot be
   checked from a capture: the see-through parts come out plain.
 
