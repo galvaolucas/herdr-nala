@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Standup",
+  "focusable": true,
+  "palette": [
+    { "title": "Standup board", "command": "tab.new", "args": { "name": "Standup", "mod": "standup" }, "words": "linear team daily board" }
+  ]
+}

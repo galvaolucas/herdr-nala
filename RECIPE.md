@@ -139,6 +139,35 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
   warning in `working`. "Loading…" until the first read; "This container has not written any
   logs." when empty; Docker's message in `blocked` when the read fails.
 
+**Standup board** (a fourth tab bar button, Standup, after Work; it takes the whole work
+area, where the terminals and the side panel are; `background` fill, 10px corners, 20px padding)
+
+- Top: a 12px `dim` breadcrumb "Projects / <team name> / <team key> board"; then "Daily
+  Standup ☕" at 22px bold with the date ("Tuesday, Dec 22") in 12.5px `muted`; on the
+  right a two-way switch "Done: since last standup" / "Done: this week" and a reload button
+  with the time of the last load.
+- Filter row: the people as overlapping 32px round photos (2px ring in `background`, `accent`
+  on the speaker, faded once they have spoken), then two 28px quick filters, "Everyone" and
+  "Group: Assignee" (`accent` tint when on), a nudge chip when it applies ("🚧 2 blocked",
+  "👀 Review pile is growing" when In Review is over twice In Progress and over 4). On the
+  right a `surface` card with Nala's face (30px, hopping while someone speaks), a line and a
+  sub line or the turn bar, ◀ (from the second speaker), 🎲, and the primary button:
+  "▶ Start", "Next ▶", "Finish 🏁", or "↺ Again" once done.
+- Column headers: four equal 38px `surface` boxes, 8px apart: a color dot (Todo `ansi4`,
+  In Progress `ansi3`, In Review `ansi5`, Done `ansi2`), the name in 11.5px uppercase
+  semibold `muted`, the count in `dim`; Done ends with a green ✓.
+- Swimlanes, scrolling under the headers: per person a 34px header (▾/▸, 24px photo, name,
+  "N issues", a pulsing "🎤 SPEAKING" lozenge, "✓ DONE" once they spoke, and the 🔨 👀 🚀
+  counts when folded), then the four cells: `surface`, 6px corners, cards 6px apart.
+- Cards: `background`, 1px `border` (`ansi1` when blocked), 6px corners, 10px padding. The
+  title at 13px (`muted` when done); lozenges (10px bold uppercase on a 14% tint): 🚧
+  BLOCKED, 🐢 QUIET 7D (In Progress or In Review untouched for 5 days), up to two other
+  labels; a bottom row with a 16px type square (Bug ● `ansi1`, Feature ★ `ansi2`,
+  Improvement ↑ `ansi4`, anything else ✓ `ansi6`), the key (struck through when done),
+  "19h ago" in green on Done, a priority mark (Urgent ⇈ and High ↑ `ansi1`, Medium =
+  `ansi3`, Low ↓ `ansi4`, none · ) and the assignee's 22px photo.
+- Narrower than 760px the board becomes one column at a time with a four-way switch.
+
 ## How it behaves
 
 - The lists reload every 5 minutes while the window is visible, and when Refresh is clicked.
@@ -202,6 +231,20 @@ The Work panel is a rounded card (10px radius, `background` fill, 1px `border`),
   leaves within 2 seconds of the next one. With `ALWAYS = true` in `mods/cat/main.js` she is
   always there.
 
+**Standup board.** Clicking Standup hides the `main` and `panel` blocks and shows
+`standup-board`; clicking it again, a tab or a side panel button hides the board and shows
+`main` again, and the panel if it was open before. The board reloads every 2 minutes while
+the window is visible. Blocked (any started state named like "block") sits in In Progress.
+Done holds issues completed since midnight of the previous working day (Friday on Mondays),
+or in the last 7 days. 🎲 shuffles the speaking order (Nala "picks" the first); Start gives
+the first person the floor: the faces ring them, their lane opens and every other lane folds
+(click one to peek), and a bar fills over 2 minutes, green, then yellow after 1:30, then red
+with ⏰. Next marks them done and moves on; the last Next shows a random closing line.
+Clicking a face hands them the floor; clicking the speaker's face goes back to everyone.
+"Group: None" drops the lanes for one board of everyone's cards. A card opens its issue in the
+browser. Keys while the board has the keyboard: n, → or space next; p or ← back; s shuffle;
+r reload; Esc everyone.
+
 **Demo mode.** A file named `DEMO` in `mods/work/` replaces GitHub, Linear and Claude with
 the made-up data in `demo.js` (six pull requests in `northwind/orbit`, six `ORB-` issues, one
 sample diff and guide shared by every pull request). Approving, commenting, requesting
@@ -224,6 +267,10 @@ that in-memory copy, and whose logs are 41 made-up lines.
   "type": "block", "content": { "mod": "docker" }, "size": { "weight": 0.7 }, "min": 70 }`.
   The `panel-body` stack has a fourth child, `{ "id": "logs", "type": "block", "content":
   { "mod": "docker-logs" } }`.
+- Both layouts: `work-body` has a block after `main`, `{ "id": "standup-board", "type":
+  "block", "content": { "mod": "standup" }, "hidden": true }` (with the layout's card look);
+  `work-tabs` toggles it with `layout.hide` / `layout.show` on `main`, `panel` and
+  `standup-board`, and skips its per-space panel memory while the board shows.
 - `layouts/nala-glass.json` (optional): the same tree as frosted glass, every piece floating
   on the blurred desktop with one dark brown glass. Root: `"window_blur": true`,
   `"theme": "nala-glass"`, `"padding": 12`, `"gap": 12`, a 0px divider,
@@ -274,6 +321,16 @@ that in-memory copy, and whose logs are 41 made-up lines.
   chosen container and a `ScrollHandle`; `logs.svg`, the tab's icon, 16px viewBox. It reads
   `shared("docker")` and `shared("docker.logs")`, and `work-tabs` reads `shared("docker")`
   to decide whether the Logs button shows.
+- `mods/standup/` (`"place": "none"`, `"focusable": true`, a palette entry "Standup board"
+  that opens it in a tab): `main.js`, one `View`; `standup.svg`, the button's icon (three
+  bars of falling height), 24px viewBox, 1.5px stroke. One Linear GraphQL call per load:
+  `team(id:)` with its members (`displayName`, `avatarUrl`, `active`), `issues` in
+  unstarted and started states (first 250) and `issues` with `completedAt >= since`
+  (first 150). The team key and people come from `~/.config/herdr-work/standup.json`, else
+  `viewer.teams(first: 1)` and every active member. Photos are fetched once with
+  `curl` into `data/standup-avatars/<user id>.png` under the Herdr home (outside `mods/`, so
+  a download does not reload the mod) and drawn with `image()` in a round box. Nala's face
+  is `mods/cat/cat-face.svg`.
 - Shipped mods used as they are: `spaces`, `workspace-chrome`, `files`, `changes`,
   `workspace-status`, `new-menu`.
 - `herdr` functions: `exec`, `readTextFile`, `home`, `appHome`, `theme`, `settings`,
@@ -363,6 +420,11 @@ that in-memory copy, and whose logs are 41 made-up lines.
   the Logs tab's chips row has `h(42)`.
 - A scroll area needs a definite height: the lists sit in an `absolute().inset_0()` child of
   a `relative().flex_1().min_h(0)` box, as the shipped Changes mod does.
+- The standup board's photos live outside the mod folder on purpose: a file saved under
+  `mods/<name>/` reloads that mod, and a hidden folder there was not drawn by `image()`.
+- The `people` list in the config limits the board; issues assigned to anyone else, or to
+  nobody, are left out. The first 250 open issues are read, no more.
+- The turn clock re-renders once a second while someone speaks, and only then.
 - `herdr-app check` runs `init()` for real: the first load is behind `if (checking()) return`.
 - In demo mode every pull request shows the same diff and guide.
 - Diff lines wrap; there is no sideways scrolling. A sideways scroll area inside the
@@ -385,13 +447,16 @@ that in-memory copy, and whose logs are 41 made-up lines.
 ## Done when
 
 - `herdr-app check` passes for `mods/work`, `mods/work-tabs`, `mods/docker`, `mods/docker-logs`, `mods/cat`,
-  `mods/nala-agents` and `mods/nala-pane`, and
+  `mods/nala-agents`, `mods/nala-pane` and `mods/standup`, and
   `herdr-app status` lists no errors after switching to the layout.
 - After 5 minutes without input (or at once with `ALWAYS = true`) Nala sits in the bottom
   right corner with no card behind her and her tail sways; `herdr-app status` lists one
   overlay, `cat`, and none again a few seconds after the next key or click. A working agent shows her hopping face in the
   agents list, its tab and its pane header. The focused pane's border is orange.
-- The tab bar shows Files, Changes, Work; clicking Work opens and closes the panel. With a
+- The tab bar shows Files, Changes, Work, Standup; clicking Work opens and closes the panel.
+  Clicking Standup replaces the terminals and panel with four columns and a lane per
+  person; Start rings the first face and folds the other lanes, the bar fills over 2
+  minutes; clicking Standup again brings the terminals back. With a
   container running it also shows Logs; clicking a container in the sidebar opens the panel
   on that container's last lines, and new lines appear within 2 seconds.
 - With a `DEMO` file: the list shows 3 + 3 + 0 + 6 rows (two of your own on a green badge) and the "demo data" badge; `#485` opens

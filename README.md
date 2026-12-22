@@ -8,6 +8,11 @@ It is Herdr's default window plus:
   are marked in the list. Read a pull request, its diff and a review guide with nits written
   by Claude; request a reviewer, update the branch, comment, request changes, approve, merge
   or queue it, without leaving the terminal window.
+- **A Standup board**: a Standup button in the tab bar swaps the terminals and the side
+  panel for a Jira-style board of your Linear team: Todo, In Progress, In Review and Done
+  columns, one swimlane per person, blocked and quiet issues flagged. Nala shuffles who
+  speaks first, each turn gets a two-minute timer, and the other lanes fold while someone
+  talks. Click Standup again (or any tab) to get the terminals back.
 - **Copilot review alerts**: a notification and a mark on the row when Copilot publishes a
   review on any listed pull request.
 - **A Docker section** in the sidebar: every container on the machine, with a button to stop
@@ -42,7 +47,7 @@ herdr-app do layout.switch '{"name":"nala-the-cat"}'
 ```
 
 Check first that you have no mods of your own named `work`, `work-tabs`, `docker`, `docker-logs`,
-`cat`, `nala-agents` or `nala-pane`: `cp` would overwrite them. `ctrl-shift-l` switches back to your
+`cat`, `nala-agents`, `nala-pane` or `standup`: `cp` would overwrite them. `ctrl-shift-l` switches back to your
 previous layout, and deleting the copied files removes this one.
 
 ## The glass version
@@ -65,6 +70,7 @@ a Wayland compositor that supports it; elsewhere the see-through parts are plain
 | Pull requests | the [`gh`](https://cli.github.com) CLI, logged in |
 | Review guides | [`jq`](https://jqlang.github.io/jq/) and the `claude` CLI, logged in |
 | Linear issues | a personal API key saved in `~/.config/herdr-work/linear-api-key` |
+| Standup board | the same Linear key; optionally `~/.config/herdr-work/standup.json` |
 | Docker section and Logs tab | the `docker` CLI and a running Docker |
 | Nala coming when you are away | macOS (it reads the system idle time) |
 
@@ -80,6 +86,10 @@ message saying why.
   diff to Claude on your account.
 - **Try it without touching anything.** An empty file named `DEMO` in `mods/work/` (and one
   in `mods/docker/`) swaps the real sources for made-up data. Delete it to go live.
+- **Pick the standup team.** Without a config the board shows your first Linear team and
+  everyone in it. To choose, save `~/.config/herdr-work/standup.json` as
+  `{"team": "ENG", "people": ["ada", "grace"]}`: the team key and Linear display names.
+  It stays outside the mod folder so names never end up in a commit.
 - **Nala comes when you are away.** She appears after 5 minutes without a key, click or
   scroll anywhere on the Mac and leaves at the next one. Set `ALWAYS = true` at the top of
   `mods/cat/main.js` to keep her there all the time. Drag her wherever you like; she stays

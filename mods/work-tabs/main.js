@@ -118,7 +118,7 @@ export default class Tabs extends View {
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
           if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
-          else run("tab.select", { id: c.id });
+          else { closeStandup(); if (standupOn && this.standupPanel) run("layout.show", { id: "panel" }); run("tab.select", { id: c.id }); }
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
@@ -136,14 +136,22 @@ export default class Tabs extends View {
     // Logs shows while a Docker container runs (the docker mod shares the list), or while it is open.
     const logs = (shared("docker")?.containers ?? []).some(c => c.up) || (panel && !panel.hidden && body?.active === "logs");
     const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "work", ...(logs ? ["logs"] : [])];
-    this.syncPanel(space, panel, body, enabled);
+    // Standup takes the whole work area: the terminals and the side panel step aside while it shows.
+    const board = find(root, "standup-board"), standupOn = Boolean(board && !board.hidden);
+    const closeStandup = () => {
+      if (!standupOn) return;
+      run("layout.hide", { id: "standup-board" });
+      run("layout.show", { id: "main" });
+    };
+    if (!standupOn) this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon) => {
-      const on = panel && !panel.hidden && body?.active === id;
+      const on = panel && !panel.hidden && body?.active === id && !standupOn;
       return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
         .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
         .on_click(() => {
-          if (on) run("layout.hide", { id: "panel" });
+          closeStandup();
+          if (on && !standupOn) run("layout.hide", { id: "panel" });
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14)).child(label);
     };
@@ -157,6 +165,20 @@ export default class Tabs extends View {
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .child(panelButton("work", "Work", "mods/work/work.svg"))
+      .child(h_flex().id("panel-standup").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+        .text_size(12).bg(standupOn ? t.selected : t.chrome).text_color(standupOn ? t.foreground : t.muted)
+        .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
+        .on_click(() => {
+          if (standupOn) {
+            closeStandup();
+            if (this.standupPanel) run("layout.show", { id: "panel" });
+          } else {
+            this.standupPanel = Boolean(panel && !panel.hidden);
+            run("layout.hide", { id: "main" });
+            run("layout.hide", { id: "panel" });
+            run("layout.show", { id: "standup-board" });
+          }
+        }).child(svg("mods/standup/standup.svg").size(14)).child("Standup"))
       .when(Boolean(logs), el => el.child(panelButton("logs", "Logs", "mods/docker-logs/logs.svg")))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/work-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/work-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))

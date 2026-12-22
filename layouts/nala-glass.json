@@ -145,6 +145,21 @@
               }
             },
             {
+              "id": "standup-board",
+              "type": "block",
+              "content": {
+                "mod": "standup"
+              },
+              "hidden": true,
+              "background": "#2b1f17a6",
+              "border": {
+                "width": 1,
+                "color": "#ffffff3d"
+              },
+              "radius": 18,
+              "shadow": "lg"
+            },
+            {
               "id": "panel",
               "type": "column",
               "children": [

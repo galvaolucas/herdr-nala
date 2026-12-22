@@ -131,6 +131,20 @@
               }
             },
             {
+              "id": "standup-board",
+              "type": "block",
+              "content": {
+                "mod": "standup"
+              },
+              "hidden": true,
+              "background": "background",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 10
+            },
+            {
               "id": "panel",
               "type": "column",
               "children": [
